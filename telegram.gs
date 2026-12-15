@@ -17,19 +17,19 @@ function Kurulum(){
 }
 function Durdur(){
   props().setProperty('ACTIVE','no');
-  ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='Yayin').forEach(t=>ScriptApp.deleteTrigger(t));
+  ScriptApp.getProjectTriggers().filter(t=>['Yayin','Nobet'].includes(t.getHandlerFunction())).forEach(t=>ScriptApp.deleteTrigger(t));
 }
 const AREAS={TR:'Türkiye',US:'ABD',GB:'İngiltere',EU:'Euro Bölgesi',DE:'Almanya'};
 const BQ='https://biquote.io/api/';
 const props=()=>PropertiesService.getScriptProperties();
 function clock(n){
   const d=new Date(n+10800000),m=d.getUTCHours()*60+d.getUTCMinutes(),day=d.toISOString().slice(0,10);
-  return {day,m,open:true,slot:m>=540&&m<1410?(m-540)%120:-1,h:Math.floor(m/60),text:d.toISOString().slice(11,16)};
+  return {day,m,open:m>=540&&m<=1410,slot:m>=540&&m<=1410?(m-540)%120:-1,h:Math.floor(m/60),text:d.toISOString().slice(11,16)};
 }
 function hash(s){return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,String(s))).slice(0,19)}
 function request(url,options={}){
   try{
-    const r=UrlFetchApp.fetch(url,Object.assign({muteHttpExceptions:true},options));
+    const r=UrlFetchApp.fetch(url,Object.assign({muteHttpExceptions:true,timeoutSeconds:8},options));
     if(r.getResponseCode()!==200)throw Error();
     return JSON.parse(r.getContentText());
   }catch(_){throw Error('Bağlantı veya yanıt hatası')}
@@ -127,13 +127,13 @@ function pack(es){
   return {title,stars,body:parts.join('\n\n'),rows,src:'Takvim • https://biquote.io/calendar',topic:es.map(x=>x.name).join(' '),keys:es.map(x=>'e'+hash(x.id+'|'+x.time))};
 }
 function clean(x){return String(x||'').replace(/<[^>]*>|&[a-z#0-9]+;/gi,' ').replace(/\s+/g,' ').trim()}
-function pull(now){
-  const feeds=batch(now),health={}, failed={};
+function pull(now,feeds=batch(now)){
+  const health={}, failed={};
   const rows=[];
   const sources=feeds.map(x=>x[1]).concat([BQ+'news/market?language=tr&country=TR&maxResults=30']);
-  const requests=sources.map(url=>({url,muteHttpExceptions:true,timeoutSeconds:8}));
-  let replies;
-  try{replies=UrlFetchApp.fetchAll(requests)}catch(_){replies=requests.map(x=>{try{return UrlFetchApp.fetch(x.url,{muteHttpExceptions:true,timeoutSeconds:5})}catch(_){return null}})}
+  const requests=sources.map(url=>({url,muteHttpExceptions:true,timeoutSeconds:6,followRedirects:false}));
+  // Do not retry an entire failing batch sequentially.
+  const replies=fetchGroup(requests,Date.now()+12000);
   let valid=0;
   function add(name,title,desc,date,url){
     let t=Date.parse(date);title=clean(title);
@@ -151,10 +151,13 @@ function pull(now){
           add(x.publisher,x.title,'',x.publishedDate,x.url)
         }
       }else{
-        const root=XmlService.parse(r.getContentText()).getRootElement(),chan=root.getChild('channel')||root;
+        const raw=r.getContentText();if(raw.length>2500000||/<!ENTITY/i.test(raw))return;
+        const root=XmlService.parse(raw).getRootElement(),chan=root.getChild('channel')||root;
         if(!/^(rss|feed|RDF)$/.test(root.getName()))return;
-        delete failed[feeds[i][0]];
+        
         health[feeds[i][0]]=chan.getChildren().filter(x=>/^(entry|item)$/.test(x.getName())).length;
+        if(!health[feeds[i][0]])return;
+        delete failed[feeds[i][0]];
         for(const item of chan.getChildren().filter(x=>/^(entry|item)$/.test(x.getName())).slice(0,40)){
           const f={};for(const el of item.getChildren())f[el.getName()]=el.getAttribute('href')?el.getAttribute('href').getValue():el.getText();
           if(!sameSite(f.link,feeds[i][1]))continue;
@@ -244,19 +247,21 @@ const FEEDS=[["Fed", "https://www.federalreserve.gov/feeds/press_all.xml"],
 ["Borsatek", "https://www.borsatek.com/feed/"],
 ["Uzmancoin", "https://uzmancoin.com/feed/"],
 ["BTCHaber", "https://www.btchaber.com/feed/"],
-["Coinkolik", "https://coinkolik.com/feed/"],
-["Milliyet Ekonomi", "https://www.milliyet.com.tr/rss/rssnew/ekonomirss.xml"],
+["Coinkolik", "https://www.coinkolik.com/feed/"],
+["Milliyet Son Dakika", "https://www.milliyet.com.tr/rss/rssnew/sondakikarss.xml"],
 ["Cumhuriyet Ekonomi", "https://www.cumhuriyet.com.tr/rss/ekonomi"],
 ["Sabah Ekonomi", "https://www.sabah.com.tr/rss/ekonomi.xml"],
 ["Sözcü Ekonomi", "https://www.sozcu.com.tr/rss/ekonomi.xml"],
 ["Ensonhaber Ekonomi", "https://www.ensonhaber.com/rss/ekonomi.xml"],
-["The Guardian Business", "https://www.theguardian.com/business/rss"],
+["The Guardian Business", "https://www.theguardian.com/us/business/rss"],
 ["CNBC Economy", "https://www.cnbc.com/id/20910258/device/rss/rss.html"],
 ["CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/"],
 ["Fed kararları", "https://www.federalreserve.gov/feeds/press_monetary.xml"],
 ["TRT Dünya", "https://www.trthaber.com/dunya_articles.rss"],
 ["AA Dünya", "https://www.aa.com.tr/tr/rss/default?cat=dunya"],
 ["NTV Dünya", "https://www.ntv.com.tr/dunya.rss"],
+["Cointelegraph","https://cointelegraph.com/rss"],
+["CNBC ABD","https://www.cnbc.com/id/15837362/device/rss/rss.html"],
 ["Guardian Dünya", "https://www.theguardian.com/world/rss"]];
 
 const MIN=60000;
@@ -334,7 +339,7 @@ const proxy={XAUUSD:'Altın vadeli',XAGUSD:'Gümüş vadeli',WTI:'WTI vadeli',Br
 function prices(now){
   const list=Object.entries(symbols),result={};
   let rs;
-  try{rs=UrlFetchApp.fetchAll(list.map(([,v])=>({url:'https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(v)+'?interval=5m&range=1d',muteHttpExceptions:true})))}catch(_){return result}
+  try{rs=UrlFetchApp.fetchAll(list.map(([,v])=>({url:'https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(v)+'?interval=5m&range=1d',timeoutSeconds:6,muteHttpExceptions:true})))}catch(_){return result}
   rs.forEach((r,i)=>{
     try{
       const q=JSON.parse(r.getContentText()).chart.result[0],a=q.indicators.quote[0].close;
@@ -355,7 +360,7 @@ function trend(p){
 }
 function chart(k,p){
   const cfg={type:'line',data:{labels:p.pts.map(([t])=>clock(t).text),datasets:[{label:k+'   •   '+num(p.v)+'   /   '+pct(p.day),data:p.pts.map(x=>x[1]),borderColor:'#ffd080',backgroundColor:'rgba(224,165,75,0.14)',pointRadius:2,lineTension:0}]},options:{layout:{padding:30},title:{display:true,text:'PİYASANIN NABZI   /   5 DK   •   TSİ',fontSize:26,fontColor:'#ffd080'},legend:{labels:{fontSize:22,fontColor:'#ffffff'}},scales:{xAxes:[{ticks:{fontColor:'#c2d6eb',maxTicksLimit:6}}],yAxes:[{ticks:{fontColor:'#ffffff'},gridLines:{color:'#223b53'}}]}}};
-  const r=UrlFetchApp.fetch('https://quickchart.io/chart',{method:'post',contentType:'application/json',muteHttpExceptions:true,payload:JSON.stringify({width:850,height:450,backgroundColor:'#071528',chart:cfg})});
+  const r=UrlFetchApp.fetch('https://quickchart.io/chart',{method:'post',timeoutSeconds:6,contentType:'application/json',muteHttpExceptions:true,payload:JSON.stringify({width:850,height:450,backgroundColor:'#071528',chart:cfg})});
   if(r.getResponseCode()!==200||!/^image\/png/.test(r.getBlob().getContentType())||r.getHeaders()['X-quickchart-error'])throw Error('grafik');
   return r.getBlob().setName('piyasa.png')
 }
@@ -363,7 +368,7 @@ function alertAdmin(msg){
   const p=props(),id=p.getProperty('PN_ADMIN_ID'),k='z'+hash(msg),now=Date.now();
   console.warn(msg);
   if(!/^[1-9]\d+$/.test(id)||now-Number(p.getProperty(k)||0)<3600000)return;
-  try{if(tg('getChat',{chat_id:id}).type==='private'){tg('sendMessage',{chat_id:id,text:'Piyasanın Nabzı • '+msg});p.setProperty(k,String(now))}}catch(_){}
+  try{if(isOwner(id)){tg('sendMessage',{chat_id:id,text:'Piyasanın Nabzı • '+msg});p.setProperty(k,String(now))}}catch(_){}
 }
 function good(a){
   return !!(a.title&&a.body&&a.keys.length&&message(a).length<=1024&&!/dogrulan|teyit edile|yetersiz veri|eksik veri|editor notu|yapay zeka|undefined|null\b|garanti kazanc|kesin yuksel|ekonomi okulu|hata kodu|taslak/.test(fold(message(a)))&&a.rows.every(([k,d,r])=>[-1,0,1].includes(d)&&k&&r.length>=25))
@@ -387,7 +392,12 @@ function deliver(a,quotes={}){
   }
   if(p.getProperty('ACTIVE')!=='yes')return false;
   const marks={};for(const key of a.keys)marks[key]=String(now);
-  p.setProperties(marks);
+  const guard=LockService.getScriptLock();if(!guard.tryLock(500))return false;
+  try{
+    if(a.keys.some(key=>p.getProperty(key))||p.getProperty('ACTIVE')!=='yes')return false;
+    if(a.stars===1&&normalSlot(Date.now())!==a.slot)return false;
+    p.setProperties(marks);
+  }finally{guard.releaseLock()}
   let reply;
   try{
     if(blob){
@@ -417,7 +427,7 @@ function follow(now,q){
     if(!point){if(now-start>(delay+7)*MIN)w[4]=delay;continue}
     const change=100*(point[1]/base-1);
     const a=simple('track'+hash(start+k+title+delay),delay+' dakika sonra • '+k,title+'\nYayın anındaki son fiyat '+num(base)+' → '+num(point[1])+' ('+pct(change)+').\n'+trend(p));
-    if(now-start<=(delay+10)*MIN)deliver(a,q);
+    if(clock(now).open&&now-start<=(delay+10)*MIN)deliver(a,q);
     w[4]=delay;if(delay===60)stats.push([now,Math.sign(change)===d?1:0])
   }
   save('WATCH',pending);save('STATS',stats.slice(-280))
@@ -472,6 +482,7 @@ function pollReview(now){
 function Yayin(){
   const p=props();if(p.getProperty('ACTIVE')!=='yes')return;
   const lock=LockService.getScriptLock();if(!lock.tryLock(200))return;
+  let released=false;
   try{
     const now=Date.now(),c=clock(now),seen=p.getProperties();
     if(seen.DAY!==c.day){
@@ -480,6 +491,9 @@ function Yayin(){
     }
     if(now-Number(seen.PULSE||now)>12*MIN)alertAdmin('Yayın tetikleyicisi gecikmeden sonra yeniden çalıştı.');
     p.setProperty('PULSE',String(now));
+    if(now-Number(seen.TICK||0)<35000)return;
+    p.setProperty('TICK',String(now));
+    lock.releaseLock();released=true;
     let events=[];
     try{events=calendar();if(events.length)p.setProperty('CAL_OK',String(now));else throw Error()}
     catch(_){if(now-Number(seen.CAL_OK||0)>10*MIN)alertAdmin('Ekonomik takvim alınamadı.')}
@@ -489,6 +503,7 @@ function Yayin(){
     }
     const scan=now-Number(seen.LAST_SCAN||0)>=(Number(seen.SCAN_MS||0)>9000?350000:170000);
     const update=now-Number(seen.PRICE_AT||0)>=275000||Object.keys(groups).length>0||Object.keys(schedule).some(m=>c.m===+m);
+    if(scan)p.setProperty('LAST_SCAN',String(now));
     const q=update?prices(now):{};
     if(update)p.setProperty('PRICE_AT',String(now));
     for(const es of Object.values(groups)){
@@ -499,31 +514,89 @@ function Yayin(){
         if(good(a))deliver(a,q);else for(const e of es.slice(i,i+3)){const b=pack([e]);b.rows=[];deliver(b,q)}
       }
     }
-    if(update){follow(now,q);edition(now,events,q);radar(now,q);pollReview(now)}
+    if(update){
+      follow(now,q);edition(now,events,q);
+      if(c.open)radar(now,q);
+      pollReview(now)
+    }
     if(!scan)return;
     const before=Date.now();const fresh=pull(now).filter(x=>important(x)&&now-x.date<=45*MIN);
-    p.setProperties({LAST_SCAN:String(now),SCAN_MS:String(Date.now()-before)});
+    p.setProperty('SCAN_MS',String(Date.now()-before));
     if(!Number(p.getProperty('FEED_OK')))alertAdmin('Bu turda haber akışlarına erişilemedi.');
     let pool=read('POOL',[]).filter(x=>now-x.date<=45*MIN);
     pool=[...new Map(fresh.concat(pool).map(x=>[x.url,x])).values()].sort((a,b)=>important(b)-important(a)||b.date-a.date);
     save('POOL',pool.filter(x=>x.url.length<220).slice(0,10).map(x=>({...x,text:''})));
     let topics=read('TOPICS',[]).filter(t=>now-t[0]<10800000);
     let translations=0;for(const x of pool){
-      if(Date.now()-now>35000)break;
+      if(Date.now()-before>40000||Date.now()-x.date>45*MIN)continue;
       const level=important(x),w=words(x.title);
       if(!level||seen['n'+hash(fold(x.title))]||topics.some(t=>similar(w,t[1]))||!verified(x,pool))continue;
-      if(now-Number(seen.LAST_SENT||0)<(level===3?3:level===2?15:45)*MIN)continue;
+      const slot=normalSlot(now);
+      if(level===1&&(!slot||p.getProperty(slot)))continue;
       if(++translations>1){if(!/[çğıöşüİĞŞÜÖÇ]/i.test(x.title))continue}
       const a=article(x,level,translations>1);
+      if(a&&level===1){a.slot=slot;a.keys.push(slot)}
       if(a&&deliver(a,a.rows.length&&!update?prices(now):q)){
-        topics.push([now,w]);save('TOPICS',topics.slice(-16));break
+        topics.push([now,w]);save('TOPICS',topics.slice(-16));if(level===1)break
       }
     }
   }catch(_){alertAdmin('Yayın döngüsünde hata oluştu.');throw Error('Yayın döngüsü')}
-  finally{lock.releaseLock()}
+  finally{if(!released)lock.releaseLock()}
 }
 function Denetim(){
   const now=Date.now(),events=calendar(),rows=pull(now),q=prices(now);
   console.log(JSON.stringify({takvim:events.length,aday:rows.length,okunan:props().getProperty('FEED_OK'),fiyat:Object.keys(q),tetikleyici:ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='Yayin').length,aktif:props().getProperty('ACTIVE'),yonetici:!!props().getProperty('PN_ADMIN_ID')}))
 }
 
+function normalSlot(now){
+  const c=clock(now);
+  return c.open?'s'+c.day+'_normal_'+Math.floor((c.m-540)/120):null
+}
+function fetchGroup(req,until){
+  if(Date.now()>until)return req.map(()=>null);
+  try{return UrlFetchApp.fetchAll(req)}
+  catch(_){
+    if(req.length<=3)return req.map(()=>null);
+    const split=Math.ceil(req.length/2);
+    return fetchGroup(req.slice(0,split),until).concat(fetchGroup(req.slice(split),until))
+  }
+}
+function isOwner(id){
+  if(!/^[1-9]\d+$/.test(String(id)))return false;
+  const who=tg('getChatMember',{chat_id:target(),user_id:Number(id)});
+  if(who.status!=='creator'||who.user.is_bot||String(who.user.id)!==String(id))return false;
+  const chat=tg('getChat',{chat_id:id});
+  return chat.type==='private'&&String(chat.id)===String(id)
+}
+function Nobet(){
+  const p=props();
+  if(p.getProperty('ACTIVE')!=='yes')return;
+  const lock=LockService.getScriptLock();if(!lock.tryLock(500))return;
+  try{
+    if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='Yayin')){
+      ScriptApp.newTrigger('Yayin').timeBased().everyMinutes(1).create();
+      alertAdmin('Eksik yayın tetikleyicisi yeniden kuruldu.')
+    }
+    if(Date.now()-Number(p.getProperty('PULSE')||0)>12*MIN)alertAdmin('Yayın döngüsünden 12 dakikadır sinyal alınamıyor.');
+    if(Date.now()-Number(p.getProperty('LAST_SCAN')||0)>20*MIN)alertAdmin('Haber taraması 20 dakikadan uzun süredir gecikiyor.')
+  }finally{lock.releaseLock()}
+}
+function Saglik(){
+  const p=props(),c=target(),me=tg('getMe',{}),admins=tg('getChatAdministrators',{chat_id:c});
+  const owners=admins.filter(a=>a.status==='creator'&&!a.user.is_bot);
+  if(owners.length!==1||!isOwner(owners[0].user.id))throw Error('Grup sahibi özel sohbeti erişilemiyor');
+  const id=String(owners[0].user.id);
+  if(p.getProperty('PN_ADMIN_ID')&&p.getProperty('PN_ADMIN_ID')!==id)throw Error('Yönetici değişmiş');
+  p.setProperty('PN_ADMIN_ID',id);
+  if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='Nobet'))ScriptApp.newTrigger('Nobet').timeBased().everyMinutes(15).create();
+  const rights=admins.find(a=>a.user.id===me.id);
+  console.log(JSON.stringify({yonetici:isOwner(id),gorevler:ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction()),bot:!!rights,aktif:p.getProperty('ACTIVE'),teslim:!!p.getProperty('LAST_SENT'),belirsiz:!!p.getProperty('CHECK_DELIVERY')}));
+}
+function Kaynaklar(){
+  const now=Date.now(),rows=[];
+  for(let i=0;i<FEEDS.length;i+=12)rows.push(...pull(now,FEEDS.slice(i,i+12)));
+  const h=read('HEALTH',{}),q=prices(Date.now()),events=calendar(),k=Object.keys(q)[0];
+  let graphic=false;
+  try{if(k)graphic=chart(k,q[k]).getBytes().length>2000}catch(_){}
+  console.log(JSON.stringify({say:FEEDS.length,basarili:FEEDS.filter(([n])=>h[n]&&h[n][1]>0).length,hata:FEEDS.filter(([n])=>!h[n]||h[n][1]<=0).map(([n])=>n),aday:new Set(rows.map(x=>x.url)).size,takvim:events.length,fiyat:Object.keys(q).length,grafik:graphic,sure:props().getProperty('SCAN_MS')}))
+}
