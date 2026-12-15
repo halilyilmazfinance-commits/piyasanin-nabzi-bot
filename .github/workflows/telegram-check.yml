@@ -30,26 +30,20 @@ jobs:
                   stop(method+' HTTP '+str(e.code))
               except Exception:
                   stop(method+' bağlantı hatası')
-          def target(c):
-              return c.get('type') in ('group','supergroup') and unicodedata.normalize('NFC',c.get('title','')).strip()=='Piyasanın Nabzı'
           try:
               me=call('getMe')
               if not me.get('is_bot'):stop('Bot kimliği geçersiz')
-              print('Bot kimliği doğrulandı')
-              cid=os.environ['CHAT'].strip()
-              if not cid:
-                  if call('getWebhookInfo').get('url'):stop('Webhook etkin. Grup kimliği gerekli.')
-                  events=call('getUpdates',limit=100,timeout=0)
-                  ids={v['chat']['id'] for event in events for v in event.values() if isinstance(v,dict) and target(v.get('chat',{}))}
-                  if not ids:stop('Güncellemelerde hedef grup bulunamadı')
-                  if len(ids)!=1:stop('Birden çok grup eşleşti')
-                  cid=str(ids.pop())
-              chat=call('getChat',chat_id=cid)
-              if not target(chat) or str(chat['id'])!=cid:stop('Grup eşleşmedi')
-              print('Grup adı ve türü doğrulandı')
-              member=call('getChatMember',chat_id=cid,user_id=me['id'])
+              expected=os.environ['CHAT'].strip().lstrip('@').casefold()
+              chat=call('getChat',chat_id='@'+expected)
+              names=[chat.get('username','')]+(chat.get('active_usernames') or [])
+              if expected not in [x.casefold() for x in names]:stop('Kullanıcı adı eşleşmedi')
+              kind=chat.get('type')
+              if kind not in ('supergroup','channel','group'):stop('Sohbet türü desteklenmiyor')
+              member=call('getChatMember',chat_id=chat['id'],user_id=me['id'])
               if member['status']!='administrator':stop('Bot yönetici değil')
-              print('Yönetici yetkisi doğrulandı')
+              if kind=='channel' and not member.get('can_post_messages'):stop('Kanalda gönderi yetkisi yok')
+              status='Kanal ve gönderi yetkisi doğrulandı' if kind=='channel' else 'Grup ve yönetici yetkisi doğrulandı'
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:print(status,file=f)
           except Exception:
               stop('Beklenmeyen yanıt')
           PY
