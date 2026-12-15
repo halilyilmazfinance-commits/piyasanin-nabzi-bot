@@ -215,7 +215,7 @@ function photoFor(topic){
 
 const FEEDS=[["Fed", "https://www.federalreserve.gov/feeds/press_all.xml"],
 ["BLS", "https://www.bls.gov/feed/bls_latest.rss"],
-["BEA", "https://www.bea.gov/rss/rss.xml"],
+["BEA", "https://apps.bea.gov/rss/rss.xml"],
 ["ECB", "https://www.ecb.europa.eu/rss/press.html"],
 ["TCMB", "https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB%2BTR/Bottom%2BMenu/Diger/RSS/Basin%2BDuyurulari"],
 ["BoE", "https://www.bankofengland.co.uk/rss/news"],
@@ -227,10 +227,10 @@ const FEEDS=[["Fed", "https://www.federalreserve.gov/feeds/press_all.xml"],
 ["Bank of Japan", "https://www.boj.or.jp/en/rss/whatsnew.xml"],
 ["UN News Economic Development", "https://news.un.org/feed/subscribe/en/news/topic/economic-development/feed/rss.xml"],
 ["Fed konuşmaları", "https://www.federalreserve.gov/feeds/speeches_and_testimony.xml"],
-["FRED Blog", "https://fredblog.stlouisfed.org/feed/"],
+["FRED Blog", "https://fred.stlouisfed.org/blog/rss/"],
 ["BIS", "https://www.bis.org/doclist/all_pressrels.rss"],
 ["BoC", "https://www.bankofcanada.ca/content_type/press-releases/feed/"],
-["Destatis", "https://www.destatis.de/Aktuelles.xml"],
+["Destatis", "https://www.destatis.de/SiteGlobals/Functions/RSSFeed/DE/RSSNewsfeed/Aktuell.xml"],
 ["Eurostat", "https://ec.europa.eu/eurostat/news/euro-indicators?_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_collection=CAT_PREREL&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_pageNumber=1&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_pageSize=11&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_sort=lastUpdateDate&p_p_cacheability=cacheLevelPage&p_p_id=estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK&p_p_lifecycle=2&p_p_mode=view&p_p_resource_id=atom&p_p_state=normal"],
 ["Ekonomim", "https://www.ekonomim.com/rss"],
 ["NTV Ekonomi", "https://www.ntv.com.tr/ekonomi.rss"],
@@ -239,7 +239,7 @@ const FEEDS=[["Fed", "https://www.federalreserve.gov/feeds/press_all.xml"],
 ["Dünya Gazetesi", "https://www.dunya.com/rss?dunya"],
 ["Koin Bülteni", "https://koinbulteni.com/feed"],
 ["Bitcoin Sistemi", "https://www.bitcoinsistemi.com/feed/"],
-["CoinTürk", "https://www.coin-turk.com/feed"],
+["CoinTürk", "https://coin-turk.com/feed"],
 ["Investing.com Türkiye", "https://tr.investing.com/rss/news_14.rss"],
 ["Paratic", "https://paratic.com/feed/"],
 ["Midas", "https://www.getmidas.com/feed/"],
@@ -269,7 +269,7 @@ function read(k,d){return JSON.parse(props().getProperty(k)||'null')||d}
 function save(k,v){props().setProperty(k,JSON.stringify(v))}
 function sameSite(a,b){
   const host=u=>((/^https:\/\/([a-z0-9.-]+)\//i.exec(u)||[])[1]||'').replace(/^www\./,'');
-  return !!host(a)&&host(a)===host(b)
+  return !!host(a)&&(host(a)===host(b)||(host(b)==='apps.bea.gov'&&host(a)==='bea.gov'))
 }
 function batch(now){
   const h=read('HEALTH',{}),core=['Fed kararları','BLS','ECB','TCMB','AA','TRT Haber','EIA','Fed konuşmaları','BoE'];
@@ -501,8 +501,9 @@ function Yayin(){
     for(const e of events.filter(x=>eligible(x,now)&&!seen['e'+hash(x.id+'|'+x.time)])){
       const k=e.countryCode+e.time;(groups[k]||(groups[k]=[])).push(e)
     }
-    const scan=now-Number(seen.LAST_SCAN||0)>=(Number(seen.SCAN_MS||0)>9000?350000:170000);
-    const update=now-Number(seen.PRICE_AT||0)>=275000||Object.keys(groups).length>0||Object.keys(schedule).some(m=>c.m===+m);
+    const gap=Math.max(170000,Math.min(900000,Number(seen.SCAN_MS||0)*26));
+    const scan=now-Number(seen.LAST_SCAN||0)>=gap;
+    const update=now-Number(seen.PRICE_AT||0)>=(c.open||read('WATCH',[]).some(w=>now-w[0]<75*MIN)?275000:1200000)||Object.keys(groups).length>0||Object.keys(schedule).some(m=>c.m===+m);
     if(scan)p.setProperty('LAST_SCAN',String(now));
     const q=update?prices(now):{};
     if(update)p.setProperty('PRICE_AT',String(now));
@@ -598,5 +599,11 @@ function Kaynaklar(){
   const h=read('HEALTH',{}),q=prices(Date.now()),events=calendar(),k=Object.keys(q)[0];
   let graphic=false;
   try{if(k)graphic=chart(k,q[k]).getBytes().length>2000}catch(_){}
+  const failed=FEEDS.filter(([n])=>!h[n]||h[n][1]<=0).map(([n])=>n);
+  if(failed.length&&props().getProperty('ACTIVE')==='yes'){
+    const msg='Kaynak denetimi • '+(FEEDS.length-failed.length)+'/'+FEEDS.length+' akış okundu. Erişilemeyenler • '+failed.join(', ')+'. Ekonomik takvimde '+events.length+' kayıt var.';
+    alertAdmin(msg);
+    console.log('Özel bildirim teslim kaydı '+!!props().getProperty('z'+hash(msg)));
+  }
   console.log(JSON.stringify({say:FEEDS.length,basarili:FEEDS.filter(([n])=>h[n]&&h[n][1]>0).length,hata:FEEDS.filter(([n])=>!h[n]||h[n][1]<=0).map(([n])=>n),aday:new Set(rows.map(x=>x.url)).size,takvim:events.length,fiyat:Object.keys(q).length,grafik:graphic,sure:props().getProperty('SCAN_MS')}))
 }
