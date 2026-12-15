@@ -131,9 +131,9 @@ function pull(now){
   const feeds=batch(now),health={}, failed={};
   const rows=[];
   const sources=feeds.map(x=>x[1]).concat([BQ+'news/market?language=tr&country=TR&maxResults=30']);
-  const requests=sources.map(url=>({url,muteHttpExceptions:true}));
+  const requests=sources.map(url=>({url,muteHttpExceptions:true,timeoutSeconds:8}));
   let replies;
-  try{replies=UrlFetchApp.fetchAll(requests)}catch(_){replies=requests.map(x=>{try{return UrlFetchApp.fetch(x.url,{muteHttpExceptions:true})}catch(_){return null}})}
+  try{replies=UrlFetchApp.fetchAll(requests)}catch(_){replies=requests.map(x=>{try{return UrlFetchApp.fetch(x.url,{muteHttpExceptions:true,timeoutSeconds:5})}catch(_){return null}})}
   let valid=0;
   function add(name,title,desc,date,url){
     let t=Date.parse(date);title=clean(title);
@@ -315,10 +315,10 @@ function localRows(t){
   ];
   return pairs.filter(([r])=>r.test(t)).map(p=>p.slice(1)).slice(0,2)
 }
-function article(x,stars){
+function article(x,stars,local=false){
   const d=desk(x);if(!d||!stars)return null;
   const t=fold(x.title),tr=/[çğıöşüİĞŞÜÖÇ]/.test(x.title)&&!/\b(the|from|amid|with|after|says)\b/.test(t);
-  const ai=aiArticle(x,stars);
+  const ai=local?null:aiArticle(x,stars);
   const body=angle(t)||d[2]||(ai&&ai.body);
   let a=tr?{title:x.title,body,rows:[],stars,topic:x.title,link:x.url,src:x.source+' • '+clock(x.date).text+' TSİ',keys:['n'+hash(t)]}:ai;
   if(!a||!a.title||!a.body||(!tr&&(!/[çğıöşü]/i.test(a.body)||a.title===x.title)))return null;
@@ -487,7 +487,7 @@ function Yayin(){
     for(const e of events.filter(x=>eligible(x,now)&&!seen['e'+hash(x.id+'|'+x.time)])){
       const k=e.countryCode+e.time;(groups[k]||(groups[k]=[])).push(e)
     }
-    const scan=now-Number(seen.LAST_SCAN||0)>=170000;
+    const scan=now-Number(seen.LAST_SCAN||0)>=(Number(seen.SCAN_MS||0)>9000?350000:170000);
     const update=now-Number(seen.PRICE_AT||0)>=275000||Object.keys(groups).length>0||Object.keys(schedule).some(m=>c.m===+m);
     const q=update?prices(now):{};
     if(update)p.setProperty('PRICE_AT',String(now));
@@ -501,18 +501,20 @@ function Yayin(){
     }
     if(update){follow(now,q);edition(now,events,q);radar(now,q);pollReview(now)}
     if(!scan)return;
-    const fresh=pull(now).filter(x=>important(x)&&now-x.date<=45*MIN);
-    p.setProperty('LAST_SCAN',String(now));
+    const before=Date.now();const fresh=pull(now).filter(x=>important(x)&&now-x.date<=45*MIN);
+    p.setProperties({LAST_SCAN:String(now),SCAN_MS:String(Date.now()-before)});
     if(!Number(p.getProperty('FEED_OK')))alertAdmin('Bu turda haber akışlarına erişilemedi.');
     let pool=read('POOL',[]).filter(x=>now-x.date<=45*MIN);
     pool=[...new Map(fresh.concat(pool).map(x=>[x.url,x])).values()].sort((a,b)=>important(b)-important(a)||b.date-a.date);
     save('POOL',pool.filter(x=>x.url.length<220).slice(0,10).map(x=>({...x,text:''})));
     let topics=read('TOPICS',[]).filter(t=>now-t[0]<10800000);
-    for(const x of pool){
+    let translations=0;for(const x of pool){
+      if(Date.now()-now>35000)break;
       const level=important(x),w=words(x.title);
       if(!level||seen['n'+hash(fold(x.title))]||topics.some(t=>similar(w,t[1]))||!verified(x,pool))continue;
       if(now-Number(seen.LAST_SENT||0)<(level===3?3:level===2?15:45)*MIN)continue;
-      const a=article(x,level);
+      if(++translations>1){if(!/[çğıöşüİĞŞÜÖÇ]/i.test(x.title))continue}
+      const a=article(x,level,translations>1);
       if(a&&deliver(a,a.rows.length&&!update?prices(now):q)){
         topics.push([now,w]);save('TOPICS',topics.slice(-16));break
       }
