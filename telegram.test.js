@@ -67,3 +67,47 @@ env.pull=()=>['https://www.aa.com.tr/b','https://www.dunya.com/b'].map((url,i)=>
 const count=out.length;env.Yayin();assert.equal(out.length,count+1);
 now+=240000;env.Yayin();assert.equal(out.length,count+1);
 console.log('Yayın aralığı, gece kritik haber, kaynak kurtarma, sahip ve tekrar testleri geçti.');
+const sampleTitles=[
+ 'Fed politika faizini indirdi','ABD yıllık TÜFE beklentiyi aştı','Ons altın fiyatı yükseldi',
+ 'Dolar endeksi haftayı düşüşle kapattı','OPEC petrol üretimini azalttı','Bitcoin fonlarına net giriş kaydedildi',
+ 'Türkiye ihracat rakamlarını açıkladı','Ticarette gümrük tarifesi yürürlüğe girdi','Nasdaq borsası düşüşle kapandı','Borsa İstanbul’da devre kesici çalıştı'
+];
+const editors=vm.runInContext('desks',env);
+assert.equal(editors.length,10);
+function fixtures(title){
+  return [{...story,date:now,title},{...story,date:now,title,url:'https://www.dunya.com/b',source:'Dünya Gazetesi'}]
+}
+for(const [i,t] of sampleTitles.entries()){
+  const xs=fixtures(t),a=env.article(xs[0],env.important(xs[0]),true,xs,now);
+  assert.equal(a?.section,editors[i][0],t);assert(env.good(a));
+}
+const f=fixtures(sampleTitles[9]);
+assert.equal(env.article(f[0],3,true,f,now,(x,d,s)=>d[0]===editors[9][0]?null:env.localDraft(x,d,s)).section,'Borsalar');
+const energy=fixtures(sampleTitles[4]),oil=energy[0];
+assert.equal(env.article(oil,3,false,[oil],now),null);
+assert.equal(env.article(oil,3,false,energy,now+46*60000),null);
+assert.equal(env.article(oil,3,false,[...energy,{...energy[1],title:'OPEC petrol üretimini artırdı'}],now),null);
+const candidate=env.article(oil,3,true,energy,now);
+assert(!env.impactCheck({...candidate,rows:[['BTCUSD',1,'Yanlış ürün olabilir.']]},oil));
+assert(!env.impactCheck({...candidate,rows:[['Brent',-1,candidate.rows[0][2]]]},oil));
+for(const body of ['Kaynak metin doğrulanmadı ve sonuç yetersiz.','Petrol fiyatları yüzde 97 oranında yükseldi.','Al sinyali bu üründe kesin kazanç anlamına gelir.'])assert(!env.copyCheck({...candidate,body},oil));
+cache.PN_GEMINI_KEY='fixture';cache.AI_DAY=env.clock(now).day;cache.AI_USED='24';
+let calls=0;
+env.post=()=>{calls++;throw Error('limit')};
+assert.equal(env.article(oil,3,false,energy,now).section,'Enerji');assert.equal(calls,0);
+cache.AI_USED='0';
+assert.equal(env.article(oil,3,false,energy,now).section,'Enerji');assert.equal(calls,1);
+assert.equal(env.article(oil,3,false,energy,now).section,'Enerji');assert.equal(calls,1);
+now+=31*60000;
+env.post=()=>{calls++;return {candidates:[{content:{parts:[{text:JSON.stringify({title:oil.title,body:'OPEC petrol üretimini azalttı ve arz görünümü değişti.'})}]}}]}};
+assert.equal(env.article(oil,3,false,energy,now).section,'Gemini');assert.equal(calls,2);assert(!cache.AI_RETRY);
+assert.deepEqual(Array.from(env.replacements(['BLS','CoinDesk'],['BEA'],{},now),x=>x[0]),['CNBC Economy','Cointelegraph']);
+const pulled=[];
+env.pull=(t,feeds,aggregate=true)=>{
+  pulled.push([feeds.map(x=>x[0]),aggregate]);
+  env.save('HEALTH',{BLS:[t,-1,1]});p.setProperty('FEED_OK','1');return aggregate?[]:[oil]
+};
+env.save('HEALTH',{});
+assert.equal(env.scanWithBackup(now)[0],oil);assert.equal(pulled.length,2);assert(!pulled[1][1]);
+assert(pulled[1][0].every(n=>!pulled[0][0].includes(n)));
+console.log('10 editör, ikinci değerlendirme, üç denetim, kota, iyileşme ve kaynak değişimi geçti.');
