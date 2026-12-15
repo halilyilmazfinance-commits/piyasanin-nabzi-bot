@@ -1,0 +1,55 @@
+name: Telegram bağlantı testi
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/telegram-check.yml']
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'halilyilmazfinance-commits/piyasanin-nabzi-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Bot ve grup yetkisi
+        env:
+          TOKEN: ${{ secrets.PN_TOKEN }}
+          CHAT: ${{ secrets.PN_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import os, json, sys, urllib.request, urllib.parse, urllib.error, unicodedata
+          def stop(msg):
+              print('::error::'+msg)
+              sys.exit(1)
+          def call(method, **kwargs):
+              try:
+                  url='https://api.telegram.org/bot'+os.environ['TOKEN'].strip()+'/'+method
+                  with urllib.request.urlopen(url,urllib.parse.urlencode(kwargs).encode(),timeout=12) as r:
+                      return json.load(r)['result']
+              except urllib.error.HTTPError as e:
+                  stop(method+' HTTP '+str(e.code))
+              except Exception:
+                  stop(method+' bağlantı hatası')
+          def target(c):
+              return c.get('type') in ('group','supergroup') and unicodedata.normalize('NFC',c.get('title','')).strip()=='Piyasanın Nabzı'
+          try:
+              me=call('getMe')
+              if not me.get('is_bot'):stop('Bot kimliği geçersiz')
+              print('Bot kimliği doğrulandı')
+              cid=os.environ['CHAT'].strip()
+              if not cid:
+                  if call('getWebhookInfo').get('url'):stop('Webhook etkin. Grup kimliği gerekli.')
+                  events=call('getUpdates',limit=100,timeout=0)
+                  ids={v['chat']['id'] for event in events for v in event.values() if isinstance(v,dict) and target(v.get('chat',{}))}
+                  if not ids:stop('Güncellemelerde hedef grup bulunamadı')
+                  if len(ids)!=1:stop('Birden çok grup eşleşti')
+                  cid=str(ids.pop())
+              chat=call('getChat',chat_id=cid)
+              if not target(chat) or str(chat['id'])!=cid:stop('Grup eşleşmedi')
+              print('Grup adı ve türü doğrulandı')
+              member=call('getChatMember',chat_id=cid,user_id=me['id'])
+              if member['status']!='administrator':stop('Bot yönetici değil')
+              print('Yönetici yetkisi doğrulandı')
+          except Exception:
+              stop('Beklenmeyen yanıt')
+          PY
