@@ -168,6 +168,7 @@ function pull(now,feeds=batch(now),aggregate=true){
     }catch(_){}
   });
   const state=read('HEALTH',{});
+  for(const k of Object.keys(state))if(!FEEDS.some(([n])=>n===k))delete state[k];
   for(const [k,n] of Object.entries(health))state[k]=[now,n,0];
   for(const k in failed)state[k]=[now,-1,Math.min(5,(state[k]||[])[2]+1||1)];
   save('HEALTH',state);props().setProperty('FEED_OK',String(valid));
@@ -712,7 +713,7 @@ function scanWithBackup(now){
   return rows
 }
 function healthReport(now){
-  const h=read('HEALTH',{}),names=Object.keys(h);
+  const h=read('HEALTH',{}),names=FEEDS.map(f=>f[0]).filter(n=>h[n]);
   if(!names.length)return;
   const bad=names.filter(k=>h[k][1]<1).sort();
   const old=names.filter(k=>now-h[k][0]>120*MIN);
@@ -740,5 +741,5 @@ function EditorDenetimi(){
   const standby=replacements(['BLS','CoinDesk'],[],h,now);
   const jobs=ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction());
   if(!sample||sample.section!=='Enerji'||article(x,3,true,[x],now)||desks.length!==10)throw Error('Editör kontrolü');
-  console.log(JSON.stringify({editor:desks.length,yerel:sample.section,urun:sample.rows[0][0],yedek:standby.map(f=>f[0]),gorevler:jobs,aktif:p.getProperty('ACTIVE'),yonetici:!!p.getProperty('PN_ADMIN_ID'),sonTaramaDakika:Math.floor((now-Number(p.getProperty('LAST_SCAN')))/MIN),kaynak:Object.keys(h).length}))
+  console.log(JSON.stringify({editor:desks.length,yerel:sample.section,urun:sample.rows[0][0],yedek:standby.map(f=>f[0]),gorevler:jobs,aktif:p.getProperty('ACTIVE'),yonetici:!!p.getProperty('PN_ADMIN_ID'),sonTaramaDakika:Math.floor((now-Number(p.getProperty('LAST_SCAN')))/MIN),kaynak:FEEDS.filter(([n])=>h[n]).length}))
 }
