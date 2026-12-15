@@ -1,0 +1,12 @@
+.env*
+*.env
+*.db*
+*.sqlite*
+*.log
+*.json
+*.pem
+*.key
+__pycache__/
+preview/
+draft.jpg
+.venv/
