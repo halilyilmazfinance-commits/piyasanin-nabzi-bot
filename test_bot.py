@@ -62,3 +62,22 @@ class AutomationTests(TestCase):
         call=Mock(return_value=dict(id=-123,title='Piyasanın Nabzı',type='group'))
         for i in range(2):poll(db,NOW-9000,call)
         self.assertEqual(sum(c.args[0]=='sendPoll' for c in call.call_args_list),1)
+
+@patch.dict(os.environ,PN_LIVE='YES',PN_CHAT_ID='@example_feed')
+class DestinationTests(TestCase):
+    def test_address(self):
+        db=sqlite3.connect(':memory:')
+        chat=dict(id=-456,username='Example_Feed',type='supergroup')
+        call=Mock(side_effect=[chat,{'message_id':2}])
+        publish(S,db,NOW,call)
+        self.assertEqual(call.call_args.args[1]['chat_id'],'-456')
+        from bot import resolve_group
+        for change in [dict(id=-123),dict(username='other'),dict(type='channel')]:
+            with self.assertRaises(ValueError):
+                resolve_group(db,Mock(return_value=dict(chat,**change)))
+    def test_poll_address(self):
+        from service import poll
+        with patch.dict(os.environ,PN_POLLS='YES'):
+            call=Mock(return_value=dict(id=-456,username='example_feed',type='supergroup'))
+            poll(sqlite3.connect(':memory:'),NOW-9000,call)
+            self.assertEqual(call.call_args.args[1]['chat_id'],'-456')

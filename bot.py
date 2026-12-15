@@ -40,23 +40,41 @@ def api(method,data,photo=None):
     except Exception:pass
     raise RuntimeError('Telegram yanıtı alınamadı')
 
+def resolve_group(db,call):
+    address=os.environ['PN_CHAT_ID'].strip()
+    if not re.fullmatch(r'-[0-9]+|@[A-Za-z0-9_]{5,32}',address):
+        raise ValueError('adres')
+    chat=call('getChat',{'chat_id':address})
+    cid=str(chat['id'])
+    if chat['type'] not in ('group','supergroup') or not re.fullmatch('-[0-9]+',cid):
+        raise ValueError('grup')
+    if address.startswith('@'):
+        names=[chat.get('username','')]+(chat.get('active_usernames') or [])
+        if address[1:].casefold() not in [n.casefold() for n in names]:
+            raise ValueError('kullanıcı adı')
+    elif address!=cid or chat['title']!='Piyasanın Nabzı':
+        raise ValueError('grup')
+    with db:
+        db.execute('CREATE TABLE IF NOT EXISTS destination(slot INTEGER PRIMARY KEY, cid TEXT NOT NULL)')
+        db.execute('INSERT OR IGNORE INTO destination VALUES(1,?)',(cid,))
+        if db.execute('SELECT cid FROM destination WHERE slot=1').fetchone()[0]!=cid:
+            raise ValueError('hedef değişti')
+    return cid
+
 def publish(s,db,now,call=api,reference=None):
     txt=check(s,now)
     if reference:
         if not reference.startswith("https://") or re.search(r"\s",reference):raise ValueError("referans")
         txt+="\nİkinci kaynak • "+reference
         if len(txt.encode("utf-16-le"))//2>1024:raise ValueError("uzunluk")
-    group=os.environ['PN_CHAT_ID']
-    if os.getenv('PN_LIVE')!='YES' or not re.fullmatch('-[0-9]+',group):raise ValueError('kapalı')
+    if os.getenv('PN_LIVE')!='YES':raise ValueError('kapalı')
     db.execute('CREATE TABLE IF NOT EXISTS sent(id TEXT PRIMARY KEY, stamp INTEGER, state TEXT, variant INTEGER)')
     if db.execute('SELECT 1 FROM sent WHERE id=?',(key(s),)).fetchone():return 'tekrar'
     prev=db.execute('SELECT variant FROM sent ORDER BY rowid DESC LIMIT 1').fetchone()
     v=(prev[0]+1)%5 if prev else 0
     out=io.BytesIO()
     render(s,v).save(out,'JPEG',quality=94,subsampling=0)
-    chat=call('getChat',{'chat_id':group})
-    if str(chat['id'])!=group or chat['title']!='Piyasanın Nabzı' or chat['type'] not in ('group','supergroup'):
-        raise ValueError('grup')
+    group=resolve_group(db,call)
     with db:
         db.execute('INSERT INTO sent VALUES(?,?,?,?)',(key(s),now,'bekliyor',v))
     reply=call('sendPhoto',{'chat_id':group,'caption':txt},out.getvalue())

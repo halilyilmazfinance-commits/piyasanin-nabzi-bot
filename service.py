@@ -4,7 +4,7 @@ from urllib.request import Request,urlopen
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from pathlib import Path
-from bot import api,Story,check,publish,key
+from bot import resolve_group,api,Story,check,publish,key
 from monitor import scan,FEEDS
 from news import caption
 from poster import render
@@ -81,9 +81,7 @@ def poll(db,now,call=api):
     if not (d.hour==12 and 30<=d.minute<45 and d.weekday()<5):return
     if os.getenv('PN_LIVE')!='YES' or os.getenv('PN_POLLS')!='YES':return
     db.execute('CREATE TABLE IF NOT EXISTS polls(day TEXT PRIMARY KEY)')
-    group=os.environ['PN_CHAT_ID']
-    chat=call('getChat',{'chat_id':group})
-    if str(chat['id'])!=group or chat['title']!='Piyasanın Nabzı' or chat['type'] not in ('group','supergroup'):raise ValueError()
+    group=resolve_group(db,call)
     with db:
         if not db.execute('INSERT OR IGNORE INTO polls VALUES(?)',(d.date().isoformat(),)).rowcount:return
     q,options=POLLS[d.toordinal()%len(POLLS)]

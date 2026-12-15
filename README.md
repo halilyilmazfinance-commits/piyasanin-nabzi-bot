@@ -26,10 +26,10 @@ Gerçek değerleri yalnızca çalıştırma ortamının özel ayarlarında sakla
 | PN_GEMINI_KEY | Ayrı Google Cloud projesindeki Gemini anahtarı |
 | PN_MODEL | İlgili projede ücretsiz erişim doğrulanmış model kimliği |
 | PN_TOKEN | Bu bota özel Telegram anahtarı |
-| PN_CHAT_ID | Hedef grubun sayısal kimliği |
+| PN_CHAT_ID | Hedef grubun @kullanıcı_adı veya sayısal kimliği |
 | PN_LOOP | YES ile on dakikalık aralıklarla tekrar |
 | PN_LIVE | YES ile canlı gönderime izin |
 | PN_AUTO | YES ile doğrulanan haber adayını gönderme denemesi |
 | PN_POLLS | YES ile anketleri etkinleştirme |
 
-Her gönderimde hedef kimlik, grup türü ve Piyasanın Nabzı adı kontrol edilir. Yalnızca tek süreç ve kalıcı history.db kullanılmalıdır. Belirsiz Telegram yanıtları otomatik olarak tekrar gönderilmez. GitHub deposu kendi başına servis çalıştırmaz. Bu sürümde sürekli barındırma, bültenler ve canlı hizmet bağlantıları hazır değildir.
+Her gönderimde grup türü ve yapılandırılan kullanıcı adı doğrulanır. Sayısal ayarda grup adı da kontrol edilir. İlk çözümlemede sayısal kimlik yerel veritabanına sabitlenir. Yalnızca tek süreç ve kalıcı history.db kullanılmalıdır. Belirsiz Telegram yanıtları otomatik olarak tekrar gönderilmez. GitHub deposu kendi başına servis çalıştırmaz. Bu sürümde sürekli barındırma, bültenler ve canlı hizmet bağlantıları hazır değildir.
