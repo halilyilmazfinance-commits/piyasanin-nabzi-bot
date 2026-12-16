@@ -443,7 +443,7 @@ function prices(now){
   });return result
 }
 function num(n){return n.toLocaleString('tr-TR',{maximumFractionDigits:5})}
-function pct(n){return (n>0?'+':'')+'%'+n.toFixed(2).replace('.',',')}
+function pct(n){return (n>0?'+':n<0?'-':'')+'%'+Math.abs(n).toFixed(2).replace('.',',')}
 function trend(p){
   const a=p.pts.map(x=>x[1]),avg=a.reduce((s,v)=>s+v,0)/a.length;
   return 'Son '+a.length+' gözlemde aralık '+num(Math.min(...a))+' – '+num(Math.max(...a))+'. Fiyat ortalamanın '+(p.v>=avg?'üzerinde.':'altında.')
@@ -539,7 +539,7 @@ function edition(now,events,q){
     const t=clock(Date.parse(x.time));return (week?t.day.slice(5)+' ':'')+t.text+' • '+AREAS[x.countryCode]+' • '+trName(x.name)
   });
   const pricesList=Object.entries(q).sort((a,b)=>Math.abs(b[1].day)-Math.abs(a[1].day));
-  const a=simple(c.day+'_'+slot,schedule[slot]+' • '+c.text+' TSİ','','');
+  const a=simple(c.day+'_'+slot,schedule[slot]+' • '+c.text+' TSİ','','');a.displayAt=now;
   if(slot==='840'){
     const votes=read('VOTES',{}),choices=['Altın','Bitcoin','Petrol','EUR/USD'].sort((a,b)=>(votes[b]||0)-(votes[a]||0));
     a.title=list.length?'Bugünkü veri akışına hangi ürün daha güçlü tepki verebilir?':'Bugün hangi piyasayı daha yakından izliyorsunuz?';
@@ -552,7 +552,7 @@ function edition(now,events,q){
     a.chart=pricesList[0][0];a.rows=[marketReading(a.chart,pricesList[0][1])];a.link=quoteLink(a.chart);a.src='Bot ölçümleri • Güncel fiyat için Yahoo Finance';
     a.title='Haftalık yön değerlendirmesi';a.body='Son 7 günde 60 dakika sonra ölçülebilen '+stats.length+' ürün hareketinin '+stats.reduce((n,r)=>n+r[1],0)+' tanesi ilk senaryoyla aynı yöndeydi. Vadeli ürünler kendi fiyatlarıyla ölçüldü. Bu oran işlem getirisi değildir.';
   }else if(pricesList.length>=2){
-    a.chart=pricesList[0][0];a.body=pricesList.slice(0,7).map(([k,p])=>k+'  '+num(p.v)+'  '+pct(p.day)+'  •  '+clock(p.t).text).join('\n')+'\n\n'+a.chart+' • '+trend(pricesList[0][1]);
+    a.chart=pricesList[0][0];a.body=pricesList.slice(0,6).map(([k,p])=>k+'  '+p.v.toLocaleString('tr-TR',{maximumFractionDigits:p.v>=100?2:5})+'  '+pct(p.day)+'  •  '+clock(p.t).text).join('\n')+'\n\n'+a.chart+' • '+trend(pricesList[0][1]);
     a.src='Yahoo Finance • Önceki kapanışa göre değişim';a.link=quoteLink(a.chart);a.rows=pricesList.slice(0,2).map(([k,p])=>marketReading(k,p))
   }
   if(a.body)deliver(a,q)
@@ -791,7 +791,7 @@ function marketReading(k,p){
 }
 function packet(a,q){
   const ticker=a.rows[0][0],k=a.chart||proxy[ticker]||ticker,p=q[k];
-  const c=clock(a.reviewedAt||Date.now());
+  const c=clock(a.displayAt||a.reviewedAt||Date.now());
   const note={XBANK:'Bankaların kredi büyümesi, fonlama maliyeti ve net faiz marjı birlikte izlenebilir.',Brent:'Üretim kotaları ile gerçekleşen sevkiyat arasındaki fark izlenebilir.',WTI:'ABD stokları ve rafineri kullanım oranları birlikte izlenebilir.',BTCUSD:'Fon hareketlerinin spot işlem hacmine nasıl yansıdığı izlenebilir.',XAUUSD:'Dolar endeksi ve ABD reel tahvil getirilerinin tepkisi izlenebilir.'};
   const a1={label:c.day.split('-').reverse().join('.')+'   /   '+c.text+' TSİ',title:a.title,body:a.body,rows:a.rows,source:a.src,stars:'★ '.repeat(a.stars),heading:a.heading||'OLASI KISA VADELİ ETKİ',note:note[ticker]||ticker+' için ilk fiyat tepkisinin işlem hacmiyle desteklenmesi ve gün sonuna kadar korunması izlenebilir.'};
   if(p&&p.pts.length>2){a1.series=p.pts.map(x=>x[1]);a1.legend=k+'   /   '+clock(p.pts[0][0]).text+' – '+clock(p.t).text+' TSİ   /   '+num(p.v)+'   •   Yahoo Finance'}
@@ -877,7 +877,7 @@ function renderBulletin(a,q){
         const line=(lines[lines.length-1]+' '+word).trim();
         if(width(line,n)>max&&lines[lines.length-1])lines.push(word);else lines[lines.length-1]=line
       }
-      if((lines.length<=count&&lines.length*(n+6)<=(center?105:y===523?162:260))||n<=18)break;n--
+      if((lines.length<=count&&lines.length*(n+6)<=(center?105:y===557?122:y===155?142:y===177?228:260))||n<=18)break;n--
     }while(n>=18);
     if(center)y+=Math.max(0,Math.round((102-lines.length*(n+6))/2));
     lines.slice(0,count).forEach((line,i)=>label(line+(i===count-1&&lines.length>count?'…':''),x,y+i*(n+6),n,color,max))
@@ -893,58 +893,141 @@ function renderBulletin(a,q){
       const dx=Math.round(r-Math.sqrt(r*r-v*v));rect(x+dx,y+j,ww-2*dx,1,col)
     }
   }
-  const theme=artTheme(a),tile=artPixels(theme);
+  const pieces=a.body.split('\n').map(s=>s.trim()).filter(Boolean);
+  const prices=pieces.map(s=>s.match(/^(.+?)\s+([\d.,]+)\s+([+-]?%[-+]?[\d.,]+)\s*•\s*(\d\d:\d\d)$/)).filter(Boolean).slice(0,6);
+  const market=prices.length>=2&&!!a.chart,calendar=a.link===CALENDAR_URL,radar=!market&&!!a.chart;
+  const wide=market||calendar||radar;
+  const theme=artTheme(a),heading=fold(a.title);
+  const banner=calendar?2:market&&/sabah|ilk yarisi/.test(heading)?0:1;
+  const tile=wide?Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(PN_BANNERS[banner]),'application/gzip','cover.gz')).getBytes():artPixels(theme);
+  if(wide&&tile.length!==120540)throw Error('Kapak boyutu');
   const offset=palette.length/3;
   for(let j=0;j<540;j++)palette.push(tile[j]&255);
-  const hero=382;
-  for(let y=0;y<hero;y++){
-    const start=(y+92)*stride+1+w-hero,src=540+308*Math.floor(y*308/hero);
-    for(let x=0;x<hero;x++)pix[start+x]=offset+(tile[src+Math.floor(x*308/hero)]&255)
+  const extra=palette.length/3;
+  const shades=['0d243c','163b57','24516c','366f8b','0b524c','59283d','f2ad38','694b29','4659c2','203786','cb3943','15316d','ffda65','14314d','183954','112841','04302f','401f32','ffa023','8596ea','009a83','9a3848','2b7195','4ccce2','193e61','0d1930','fff2bc'];
+  for(const s of shades)palette.push(...s.match(/../g).map(c=>parseInt(c,16)));
+  const C=i=>extra+i;
+  function dot(x,y,r,col){for(let j=-r;j<=r;j++){const dx=Math.floor(Math.sqrt(r*r-j*j));rect(x-dx,y+j,2*dx+1,1,col)}}
+  function glow(x,y,len){
+    rect(x,y,len,1,C(7));rect(x+Math.floor(len*.07),y,Math.floor(len*.7),1,C(6));rect(x+Math.floor(len*.18),y,Math.floor(len*.24),2,C(26));
+    const mid=x+Math.floor(len*.3);for(let j=1;j<=8;j++)rect(mid,y-j,1,2*j,j<4?5:4)
   }
-  const pulse=[[36,47],[49,47],[56,33],[65,63],[77,19],[86,47],[100,47]];
+  function badge(k,x,y){
+    const btc=/BTC/.test(k),eth=/ETH/.test(k),gb=/GBP/.test(k),eu=/EUR/.test(k);
+    const shade=btc?C(18):eth?C(8):gb||eu?C(9):/Altın/.test(k)?C(7):C(2);
+    dot(x,y,29,C(3));dot(x,y,27,0);dot(x,y,25,shade);
+    if(eth){
+      for(let j=0;j<22;j++){let dx=Math.floor(j*.6);rect(x-dx,y-21+j,dx+1,1,5);rect(x+1,y-21+j,dx,1,C(19))}
+      for(let j=0;j<13;j++){rect(x-12+j,y+2+Math.floor(j*.6),25-2*j,1,6);rect(x-12+j,y+7+j,25-2*j,1,j%2?5:6)}
+    }else if(gb){
+      for(let j=-24;j<=24;j++)for(let i=-24;i<=24;i++)if(i*i+j*j<=590){
+        const cross=Math.min(Math.abs(i),Math.abs(j)),diagonal=Math.abs(Math.abs(i)-Math.abs(j));
+        if(cross<=7||diagonal<=4)rect(x+i,y+j,1,1,cross<=4||diagonal<=1?C(10):5)
+      }
+    }else if(eu){
+      for(let i=0;i<12;i++)dot(x+Math.round(16*Math.cos(i*Math.PI/6)),y+Math.round(16*Math.sin(i*Math.PI/6)),2,C(12))
+    }else if(btc){
+      label('B',x-12,y-17,31,5,25);for(let j of [-6,2]){rect(x+j,y-19,3,6,5);rect(x+j,y+11,3,6,5)}
+    }else{
+      const s=({'Altın vadeli':'Au','Gümüş vadeli':'Ag','WTI vadeli':'OIL','Brent vadeli':'OIL','USDTRY':'TL','DXY':'$','XBANK':'TR'})[k]||k.slice(0,2);
+      label(s,x-Math.min(19,Math.floor(width(s,22)/2)),y-12,22,4,39)
+    }
+  }
+  function spark(series,x,y,ww,hh,col){
+    const lo=Math.min(...series),hi=Math.max(...series);let last;
+    for(let j=0;j<ww;j++){
+      const t=j*(series.length-1)/(ww-1),i=Math.floor(t),v=series[i]+((series[i+1]??series[i])-series[i])*(t-i);
+      const yy=y+hh-Math.round(hh*(v-lo)/(hi-lo||1));rect(x+j,yy,1,y+hh-yy+2,col===7?C(16):col===8?C(17):1);
+      if(j)line(x+j-1,last,x+j,yy,col,2);last=yy
+    }
+    dot(x+ww-1,last,3,col)
+  }
+  for(let i=0;i<16;i++)line(605+i*17,0,549+i*17,76,2);
+  const pulse=[[29,39],[41,39],[51,26],[60,57],[71,12],[81,39],[95,39]];
   for(let i=1;i<pulse.length;i++)line(...pulse[i-1],...pulse[i],4,4);
-  label('PİYASANIN NABZI',119,28,30,5,372);
-  label(data.label,504,34,19,6,324);
-  rect(36,88,792,1,3);rect(36,87,125,3,4);
-  const topics=['TÜRKİYE','ABD  /  FED','DEĞERLİ METALLER','KRİPTO','ENERJİ','DÖVİZ','KÜRESEL PİYASALAR','BORSA','EKONOMİK TAKVİM'];
-  const topic=topics[theme],tagW=width(topic,18)+34;
-  panel(36,130,tagW,40,4,7);label(topic,53,139,18,0,tagW-20);
-  label(data.stars,52+tagW,134,24,4,166);
-  const headline=wrap(data.title,36,195,40,5,438,5);
-  if(headline<387){
-    let cursor=36;
-    for(const [name,d] of data.rows){
-      const shade=d>0?7:d<0?8:4;
-      const text=(d>0?'↑ ':d<0?'↓ ':'↔ ')+name;
-      const size=Math.min(206,width(text,20)+30);
-      panel(cursor,397,size,42,1,8);label(text,cursor+15,406,20,shade,size-30);cursor+=size+10
-    }
+  label('PİYASANIN NABZI',111,20,30,5,371);
+  label(data.label,509,25,19,6,330);
+  glow(0,76,864);
+  const fw=wide?864:453,fh=wide?283:410;
+  for(let y=0;y<fh;y++){
+    const start=(y+79)*stride+1+w-fw,src=540+(wide?600:308)*Math.floor(y*(wide?200:308)/fh);
+    for(let x=0;x<fw;x++)pix[start+x]=offset+(tile[src+Math.floor(x*(wide?600:308)/fw)]&255)
   }
-  rect(36,471,792,1,3);
-  const notes=a.link===CALENDAR_URL?'EKONOMİK TAKVİM':a.chart?'PİYASA VERİLERİ':'HABERİN ÖZETİ';
-  label(notes,38,490,18,4,400);
-  const pieces=data.body.split('\n').map(s=>s.trim()).filter(Boolean);
-  const prices=pieces.filter(s=>s.includes('%')&&/\d\d:\d\d/.test(s)&&s.length<64);
-  if(prices.length>=2&&a.chart){
-    const count=Math.min(6,prices.length);
-    for(let j=0;j<count;j++){
-      const x=36+j%2*400,y=522+Math.floor(j/2)*45,price=prices[j].split('•')[0].trim();
-      panel(x,y,390,40,1,6);label(price,x+12,y+8,21,price.includes('-%')?8:price.includes('+%')?7:5,365)
+  function section(s,y){
+    const n=width(s,19);
+    for(let j=0;j<3;j++)line(30+7*j,y+18,37+7*j,y+1,j===0?4:3,4);
+    label(s,64,y,19,4,640);rect(83+Math.min(n,640),y+11,748-Math.min(n,640),1,3)
+  }
+  if(wide){
+    const words=a.title.split(' • ')[0].toLocaleUpperCase('tr-TR');
+    const title=market&&/sabah/.test(heading)?['SABAH','BÜLTENİ']:market&&/aksam/.test(heading)?['AKŞAM','BÜLTENİ']:calendar?['EKONOMİK','TAKVİM']:radar&&/radar/.test(heading)?['PİYASA','RADARI']:null;
+    panel(30,104,208,35,4,6);label(calendar?'VERİ GÜNDEMİ':radar?'FİYAT TAKİBİ':'PİYASA ÖZETİ',46,111,18,0,180);
+    if(title){label(title[0],28,156,54,5,380);label(title[1],27,218,62,4,376)}
+    else wrap(words,28,155,39,5,367,3);
+    label(data.stars,32,307,23,4,130);
+    label(market?prices.length+' ÜRÜN':calendar?'TSİ':data.label.split('/').pop().trim(),162,310,19,5,170);
+    glow(0,362,864);
+  }else{
+    const topics=['TÜRKİYE','ABD  /  FED','DEĞERLİ METALLER','KRİPTO','ENERJİ','DÖVİZ','KÜRESEL PİYASALAR','BORSA','EKONOMİK TAKVİM'];
+    const topic=topics[theme],tagW=width(topic,18)+34;
+    panel(31,111,tagW,39,4,7);label(topic,48,120,18,0,tagW-20);label(data.stars,tagW+50,116,23,4,136);
+    const end=wrap(data.title,30,177,40,5,417,5);
+    if(end<412){
+      let cursor=31;
+      for(const [name,d] of data.rows){
+        const shade=d>0?7:d<0?8:4;
+        const text=(d>0?'↑ ':d<0?'↓ ':'↔ ')+name;
+        const size=Math.min(204,width(text,20)+30);
+        panel(cursor,417,size,44,1,8);label(text,cursor+15,426,20,shade,size-30);cursor+=size+10
+      }
     }
-  }else if(a.link===CALENDAR_URL&&pieces.length>=2){
-    pieces.slice(0,4).forEach((s,j)=>label(s,38,522+34*j,23,j===0?5:6,786))
-  }else wrap(data.body,37,523,29,5,790,5);
-  const header=data.heading.toLocaleUpperCase('tr-TR');
-  label(header,37,696,19,4,635);
-  const split=Math.min(700,width(header,19)+57);rect(split,708,826-split,1,3);
+    glow(0,489,864)
+  }
+  if(market){
+    section('ÖNCEKİ KAPANIŞA GÖRE',384);
+    const n=prices.length,rows=Math.ceil(n/2),height=rows===3?86:rows===2?125:185;
+    prices.forEach(([,k,v,pct,time],i)=>{
+      const x=28+i%2*409,y=419+Math.floor(i/2)*(height+8),down=pct.includes('-'),flat=Number(pct.replace('%','').replace(',','.'))===0,col=flat?4:down?8:7;
+      const move=(flat?'':down?'-':'+')+pct.replace(/[+-]/g,'');
+      panel(x,y,399,height,3,13);panel(x+1,y+1,397,height-2,C(0),12);
+      panel(x+2,y+2,395,Math.floor(height*.42),C(13),11);
+      const cy=y+Math.floor(height/2);
+      badge(k,x+44,cy);
+      label(k,x+84,cy-34,22,5,172);
+      label(v,x+84,cy,28,5,170);
+      panel(x+262,cy-35,126,35,flat?C(7):down?C(5):C(4),8);
+      label(move,x+274,cy-29,20,col,102);
+      const series=q[k]?.pts;
+      if(series&&series.length>2)spark(series.map(r=>r[1]),x+276,cy+12,102,22,col);
+      else label(time+' TSİ',x+276,cy+10,17,6,110)
+    });
+    if(rows===1)label('Değişimler önceki kapanışa göre hesaplanmıştır.',35,636,21,6,780)
+  }else if(calendar){
+    section('VERİLER VE SAATLER  /  TSİ',388);
+    pieces.slice(0,6).forEach((s,j)=>{
+      const count=Math.min(pieces.length,6),dy=Math.min(79,Math.floor(269/count)),y=424+j*dy;
+      panel(30,y,800,dy-6,j%2?2:1,8);rect(30,y+5,5,dy-16,4);
+      label(s,51,y+Math.max(6,Math.floor((dy-32)/2)),count>4?20:24,5,763)
+    })
+  }else if(radar){
+    section('FİYAT HAREKETİ',387);
+    panel(30,428,802,239,2,12);wrap(data.body,47,447,25,5,761,6)
+  }else{
+    panel(28,507,808,180,3,13);panel(29,508,806,178,C(0),12);
+    section('HABERİN ÖZETİ',520);
+    wrap(data.body,46,557,25,5,766,5)
+  }
+  section(data.heading.toLocaleUpperCase('tr-TR'),710);
   data.rows.forEach(([k,d,reason],i)=>{
-    const y=737+i*137,col=d>0?7:d<0?8:4;
-    panel(36,y,792,125,1,13);panel(37,y+1,790,123,2,12);
-    panel(49,y+12,192,101,1,9);
-    label(k,62,y+24,27,5,166);
-    label(d>0?'↑ YUKARI':d<0?'↓ AŞAĞI':'↔ İKİ YÖNLÜ',63,y+68,18,col,166);
-    rect(251,y+19,2,87,col);
-    wrap(reason,270,y+12,22,5,540,4,true)
+    const y=746+i*134,col=d>0?7:d<0?8:4,shade=d>0?C(4):d<0?C(5):C(7);
+    panel(28,y,808,125,3,12);panel(29,y+1,806,123,2,11);
+    panel(37,y+9,189,107,shade,9);
+    dot(198,y+29,17,2);
+    if(d===0){line(188,y+29,207,y+29,col,2);for(const sign of [-1,1]){line(188,y+29,194,y+29+6*sign,col,2);line(207,y+29,201,y+29+6*sign,col,2)}}
+    else{const end=y+28-8*d;line(190,y+28+8*d,206,end,col,3);line(196,end,206,end,col,3);line(206,end,206,end+10*d,col,3)}
+    label(k,49,y+22,26,5,126);
+    label(d>0?'↑ YUKARI':d<0?'↓ AŞAĞI':'↔ İKİ YÖNLÜ',49,y+70,19,col,163);
+    wrap(reason,246,y+12,22,5,572,4,true)
   });
   if(data.rows.length===1){
     if(data.series){
@@ -961,7 +1044,7 @@ function renderBulletin(a,q){
       label('İZLENECEK GELİŞME',149,885,18,4,500);wrap(data.note,149,919,21,6,673,3)
     }
   }
-  rect(36,1014,792,1,3);label(data.source,37,1034,19,6,650);
+  glow(30,1014,804);label(data.source,37,1034,19,6,650);
   rect(727,1043,70,2,4);line(793,1035,802,1044,4,2);line(793,1053,802,1044,4,2);
   const blob=png8(pix,w,h,palette);
   if(blob.getBytes().length<4500)throw Error('eksik görsel');

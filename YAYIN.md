@@ -1,6 +1,6 @@
-# Piyasanın Nabzı • Telegram 2.4
+# Piyasanın Nabzı • Telegram 2.5
 
-Canlı yayıncı Apps Script Code.gs dosyasında telegram.gs ve artwork.gs dosyalarının birleşimidir. İki dosya aynı projede ayrı olarak da kullanılabilir. GitHub Actions test çalıştırır. Python örnekleri ayrı prototiptir. Depodaki değişiklikler Drive’a otomatik geçmez.
+Canlı yayıncı Apps Script Code.gs dosyasında telegram.gs, banners.gs ve artwork.gs dosyalarının birleşimidir. Üç dosya aynı projede ayrı olarak da kullanılabilir. GitHub Actions test çalıştırır. Python örnekleri ayrı prototiptir. Depodaki değişiklikler Drive’a otomatik geçmez.
 
 ## Kurulum ve denetim
 
@@ -26,3 +26,5 @@ Tarama hatalarında aynı turda en fazla dört alternatif akış denenir. Kaynak
 ## Yayın denetimi
 
 Telegram anketleri dışında her grup gönderisi tek bir fotoğraf, açıklama, doğrudan kaynak adresi ve kaynak düğmesi gerektirir. Haberlerde makale adresi, ekonomik verilerde takvim, fiyat hareketlerinde ilgili ürün sayfası kullanılır. Yön ve gerekçe bulunmazsa taslak yayımlanmaz. Çift yönlü senaryolar ↔ ile gösterilir. LAST_CARD son başarılı fotoğrafın Telegram mesaj numarasını ve kaynağını saklar. GorselKontrol geçmiş TCMB örneğini Telegram’a göndermeden üretir.
+
+2.5 sürümünde sabah ve akşam bültenleri, radar, takvim ve haberlerin ayrı düzenleri vardır. Günlük değişim önceki kapanışa göredir. Mini grafik yalnız fiyat serisi varsa çizilir. Arşivdeki saat ve fiyat bilgileri korunur. Telegram anketleri kendi yerel biçimini kullanır.

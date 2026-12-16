@@ -147,3 +147,12 @@ const png=Buffer.from(renderLive(demo,{}).getBytes());
 assert.equal(png.readUInt32BE(16),864);assert.equal(png.readUInt32BE(20),1080);
 assert(png.length>40000);
 console.log('9 görsel tema ve 864 × 1080 PNG testi geçti.');
+vm.runInContext(fs.readFileSync(__dirname+'/banners.gs','utf8'),env);
+const priceSet=Object.fromEntries(['ETHUSD','GBPUSD','BTCUSD','EURUSD','Altın vadeli','Gümüş vadeli'].map((k,i)=>[k,{day:i%2?-.35:.41,pts:[[now-600000,99],[now-300000,101],[now,100]],v:100,t:now}]));
+const body=Object.keys(priceSet).map(k=>k+'  100  '+env.pct(priceSet[k].day)+'  •  10:00').join('\n');
+for(const x of [{title:'Sabah piyasa bülteni',chart:'ETHUSD',body},{title:'Akşam piyasa bülteni',chart:'BTCUSD',body},{title:'Günün ekonomik takvimi',link:'https://biquote.io/calendar',body:'10:00 • Türkiye • TÜFE\n15:00 • ABD • Tarım dışı istihdam'},{title:'Piyasa radarı',chart:'GBPUSD',body:'Örnek ürün hareketi'}]){
+ const v=Buffer.from(renderLive({...demo,...x,rows:[env.marketReading('GBPUSD',priceSet.GBPUSD),env.marketReading('ETHUSD',priceSet.ETHUSD)]},priceSet).getBytes());
+ assert(v.length>40000);assert.equal(v.readUInt32BE(16),864);assert.equal(v.readUInt32BE(20),1080)
+}
+assert.equal(env.pct(-.42),'-%0,42');
+console.log('Sabah, akşam, takvim ve radar görsel testleri geçti.');
