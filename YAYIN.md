@@ -1,6 +1,6 @@
-# Piyasanın Nabzı • Telegram 2.3
+# Piyasanın Nabzı • Telegram 2.4
 
-Canlı yayıncı Apps Script Code.gs dosyasındaki telegram.gs kopyasıdır. GitHub Actions test çalıştırır. Python örnekleri ayrı prototiptir. Depodaki değişiklikler Drive’a otomatik geçmez.
+Canlı yayıncı Apps Script Code.gs dosyasında telegram.gs ve artwork.gs dosyalarının birleşimidir. İki dosya aynı projede ayrı olarak da kullanılabilir. GitHub Actions test çalıştırır. Python örnekleri ayrı prototiptir. Depodaki değişiklikler Drive’a otomatik geçmez.
 
 ## Kurulum ve denetim
 

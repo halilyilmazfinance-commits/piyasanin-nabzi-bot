@@ -820,14 +820,31 @@ function png8(scan,w,h,palette){
     return int(v.length).concat(data,int(~crc))
   }
   let a=1,b=0;for(let i=0;i<scan.length;i++){a=(a+scan[i])%65521;b=(b+a)%65521}
-  const zip=Utilities.gzip(Utilities.newBlob(Array.from(scan))).getBytes();
+  const zip=Utilities.gzip(Utilities.newBlob(Array.from(scan,signed))).getBytes();
   const z=[120,156].concat(zip.slice(10,-8),int((b<<16)|a));
   const bytes=[137,80,78,71,13,10,26,10].concat(block('IHDR',int(w).concat(int(h),[8,3,0,0,0])),block('PLTE',palette),block('IDAT',z),block('IEND',[]));
   return Utilities.newBlob(bytes.map(signed),'image/png','piyasanin-nabzi.png')
 }
+function artTheme(a){
+  const s=fold([a.title,a.topic,a.chart||'',a.rows[0][0]].join(' '));
+  if(/takvim|onumuzdeki 7 gun/.test(s))return 8;
+  if(/tcmb|xbank|usdtry|turkiye|\bkmh\b/.test(s))return 0;
+  if(/bitcoin|btcusd|\bbtc\b/.test(s))return 3;
+  if(/petrol|brent|wti|opec|crude oil/.test(s))return 4;
+  if(/\bfed\b|fomc|federal funds/.test(s))return 1;
+  if(/altin|gumus|xauusd|xagusd/.test(s))return 2;
+  if(/bist|nasdaq|borsa|hisse/.test(s))return 7;
+  if(/doviz|eurusd|usd[jc]|gbpusd|dolar|dxy/.test(s))return 5;
+  return 6
+}
+function artPixels(theme){
+  const v=Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(PN_ART[theme]),'application/gzip','tile.gz')).getBytes();
+  if(v.length!==540+308*308)throw Error('Tema boyutu');
+  return v
+}
 function renderBulletin(a,q){
-  const data=packet(a,q),{map,b}=face(),w=864,h=1008,stride=w+1,pix=new Uint8Array(stride*h);
-  const colors=['071529','102a44','0b2038','274966','ffd080','f3f8ff','acc8df','55e4b8','ff8a84'];
+  const data=packet(a,q),{map,b}=face(),w=864,h=1080,stride=w+1,pix=new Uint8Array(stride*h);
+  const colors=['061223','15334c','0b2137','32526b','ffcb6a','f3f8ff','acc8df','55e4b8','ff8a84'];
   const palette=colors.flatMap(c=>c.match(/../g).map(x=>parseInt(x,16))),mix={};
   for(const fg of [4,5,6,7,8])for(const bg of [0,1,2,3])for(let n=1;n<3;n++){
     mix[fg*100+bg*10+n]=palette.length/3;
@@ -852,7 +869,7 @@ function renderBulletin(a,q){
       x+=Math.round(g.advance*scale)
     }
   }
-  function wrap(s,x,y,n,color,max,count){
+  function wrap(s,x,y,n,color,max,count,center=false){
     let lines;
     do{
       lines=[''];
@@ -860,35 +877,92 @@ function renderBulletin(a,q){
         const line=(lines[lines.length-1]+' '+word).trim();
         if(width(line,n)>max&&lines[lines.length-1])lines.push(word);else lines[lines.length-1]=line
       }
-      if(lines.length<=count||n<=18)break;n--
+      if((lines.length<=count&&lines.length*(n+6)<=(center?105:y===523?162:260))||n<=18)break;n--
     }while(n>=18);
+    if(center)y+=Math.max(0,Math.round((102-lines.length*(n+6))/2));
     lines.slice(0,count).forEach((line,i)=>label(line+(i===count-1&&lines.length>count?'…':''),x,y+i*(n+6),n,color,max))
+    return y+Math.min(count,lines.length)*(n+6)
   }
-  for(let i=0;i<10;i++)for(let y=0;y<240;y++){
-    const x=605+i*32+Math.round(0.002*(y-65)**2);if(x<860)rect(x,y,1,1,1)
+  function line(x,y,X,Y,col,r=1){
+    const n=Math.max(1,Math.abs(X-x),Math.abs(Y-y));
+    for(let j=0;j<=n;j++)rect(Math.round(x+(X-x)*j/n),Math.round(y+(Y-y)*j/n),r,r,col)
   }
-  rect(44,38,7,36,4);label('PİYASANIN NABZI',67,40,30,5,545);label(data.stars,655,40,31,4,175);
-  rect(44,98,776,2,3);label(data.label,45,123,22,4,765);
-  wrap(data.title,44,169,39,5,774,3);rect(44,323,776,190,1);rect(44,323,6,190,4);
-  wrap(data.body,67,344,26,5,729,5);
-  label(data.heading.toLocaleUpperCase('tr-TR'),44,545,22,4,770);
+  function panel(x,y,ww,hh,col,r=12){
+    for(let j=0;j<hh;j++){
+      const v=Math.max(0,r-Math.min(j,hh-1-j));
+      const dx=Math.round(r-Math.sqrt(r*r-v*v));rect(x+dx,y+j,ww-2*dx,1,col)
+    }
+  }
+  const theme=artTheme(a),tile=artPixels(theme);
+  const offset=palette.length/3;
+  for(let j=0;j<540;j++)palette.push(tile[j]&255);
+  const hero=382;
+  for(let y=0;y<hero;y++){
+    const start=(y+92)*stride+1+w-hero,src=540+308*Math.floor(y*308/hero);
+    for(let x=0;x<hero;x++)pix[start+x]=offset+(tile[src+Math.floor(x*308/hero)]&255)
+  }
+  const pulse=[[36,47],[49,47],[56,33],[65,63],[77,19],[86,47],[100,47]];
+  for(let i=1;i<pulse.length;i++)line(...pulse[i-1],...pulse[i],4,4);
+  label('PİYASANIN NABZI',119,28,30,5,372);
+  label(data.label,504,34,19,6,324);
+  rect(36,88,792,1,3);rect(36,87,125,3,4);
+  const topics=['TÜRKİYE','ABD  /  FED','DEĞERLİ METALLER','KRİPTO','ENERJİ','DÖVİZ','KÜRESEL PİYASALAR','BORSA','EKONOMİK TAKVİM'];
+  const topic=topics[theme],tagW=width(topic,18)+34;
+  panel(36,130,tagW,40,4,7);label(topic,53,139,18,0,tagW-20);
+  label(data.stars,52+tagW,134,24,4,166);
+  const headline=wrap(data.title,36,195,40,5,438,5);
+  if(headline<387){
+    let cursor=36;
+    for(const [name,d] of data.rows){
+      const shade=d>0?7:d<0?8:4;
+      const text=(d>0?'↑ ':d<0?'↓ ':'↔ ')+name;
+      const size=Math.min(206,width(text,20)+30);
+      panel(cursor,397,size,42,1,8);label(text,cursor+15,406,20,shade,size-30);cursor+=size+10
+    }
+  }
+  rect(36,471,792,1,3);
+  const notes=a.link===CALENDAR_URL?'EKONOMİK TAKVİM':a.chart?'PİYASA VERİLERİ':'HABERİN ÖZETİ';
+  label(notes,38,490,18,4,400);
+  const pieces=data.body.split('\n').map(s=>s.trim()).filter(Boolean);
+  const prices=pieces.filter(s=>s.includes('%')&&/\d\d:\d\d/.test(s)&&s.length<64);
+  if(prices.length>=2&&a.chart){
+    const count=Math.min(6,prices.length);
+    for(let j=0;j<count;j++){
+      const x=36+j%2*400,y=522+Math.floor(j/2)*45,price=prices[j].split('•')[0].trim();
+      panel(x,y,390,40,1,6);label(price,x+12,y+8,21,price.includes('-%')?8:price.includes('+%')?7:5,365)
+    }
+  }else if(a.link===CALENDAR_URL&&pieces.length>=2){
+    pieces.slice(0,4).forEach((s,j)=>label(s,38,522+34*j,23,j===0?5:6,786))
+  }else wrap(data.body,37,523,29,5,790,5);
+  const header=data.heading.toLocaleUpperCase('tr-TR');
+  label(header,37,696,19,4,635);
+  const split=Math.min(700,width(header,19)+57);rect(split,708,826-split,1,3);
   data.rows.forEach(([k,d,reason],i)=>{
-    const y=598+i*154,col=d>0?7:d<0?8:4;
-    rect(44,y,776,140,2);rect(44,y,5,140,col);
-    label((d>0?'↑ ':d<0?'↓ ':'↔ ')+k,63,y+54,27,col,185);
-    wrap(reason,262,y+16,21,5,540,4)
+    const y=737+i*137,col=d>0?7:d<0?8:4;
+    panel(36,y,792,125,1,13);panel(37,y+1,790,123,2,12);
+    panel(49,y+12,192,101,1,9);
+    label(k,62,y+24,27,5,166);
+    label(d>0?'↑ YUKARI':d<0?'↓ AŞAĞI':'↔ İKİ YÖNLÜ',63,y+68,18,col,166);
+    rect(251,y+19,2,87,col);
+    wrap(reason,270,y+12,22,5,540,4,true)
   });
   if(data.rows.length===1){
     if(data.series){
       const v=data.series,lo=Math.min(...v),hi=Math.max(...v);
-      label(data.legend,47,768,20,6,766);
-      for(let x=0;x<760;x++){
-        const at=(v.length-1)*x/760,i=Math.floor(at),val=v[i]+(v[i+1]-v[i])*(at-i);
-        const y=890-Math.round(72*(val-lo)/(hi-lo||1));rect(49+x,y,1,897-y,1);rect(49+x,y,2,4,4)
+      label(data.legend,38,885,19,6,786);
+      for(let x=0;x<788;x++){
+        const at=(v.length-1)*x/788,i=Math.floor(at),val=v[i]+(v[i+1]-v[i])*(at-i);
+        const y=992-Math.round(66*(val-lo)/(hi-lo||1));rect(37+x,y,1,998-y,1);rect(37+x,y,2,4,v[v.length-1]>=v[0]?7:8)
       }
-    }else{label('İZLENECEK GELİŞME',45,765,20,6,760);wrap(data.note,45,808,23,5,765,3)}
+    }else{
+      for(let j=0;j<40;j++){const t=Math.round(Math.sqrt(40*40-j*j));for(const sign of [-1,1])rect(85-t,935+j*sign,t*2,1,1)}
+      for(let r of [11,23])for(let n=0;n<126;n++)rect(85+Math.round(r*Math.cos(n/20)),935+Math.round(r*Math.sin(n/20)),3,3,4);
+      line(85,935,109,911,4,3);line(100,911,110,911,4,3);line(110,911,110,921,4,3);
+      label('İZLENECEK GELİŞME',149,885,18,4,500);wrap(data.note,149,919,21,6,673,3)
+    }
   }
-  rect(44,925,776,2,3);label(data.source,45,951,20,6,775);
+  rect(36,1014,792,1,3);label(data.source,37,1034,19,6,650);
+  rect(727,1043,70,2,4);line(793,1035,802,1044,4,2);line(793,1053,802,1044,4,2);
   const blob=png8(pix,w,h,palette);
   if(blob.getBytes().length<4500)throw Error('eksik görsel');
   return blob

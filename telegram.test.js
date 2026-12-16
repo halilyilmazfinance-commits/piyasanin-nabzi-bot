@@ -137,3 +137,13 @@ assert.equal(JSON.parse(out.at(-1).reply_markup).inline_keyboard[0][0].url,card.
 assert(out.at(-1).caption.includes('XBANK'));assert(out.at(-1).caption.includes(card.link));
 assert(out.filter(x=>!x.question).every(x=>x.photo&&x.caption.includes('https://')&&!x.text));
 console.log('TCMB örneği, görsel hatası, bağlantı, analiz ve gönderim engelleri geçti.');
+const zlib=require('node:zlib');
+vm.runInContext(fs.readFileSync(__dirname+'/artwork.gs','utf8'),env);
+Object.assign(env.Utilities,{base64Decode:s=>Buffer.from(s,'base64'),newBlob:bytes=>({getBytes:()=>Array.from(bytes)}),ungzip:o=>env.Utilities.newBlob(zlib.gunzipSync(Buffer.from(o.getBytes()))),gzip:o=>env.Utilities.newBlob(zlib.gzipSync(Buffer.from(o.getBytes())))});
+for(let i=0;i<9;i++)assert.equal(env.artPixels(i).length,95404);
+const demo=env.cardExample(now);
+assert.equal(env.artTheme(demo),0);
+const png=Buffer.from(renderLive(demo,{}).getBytes());
+assert.equal(png.readUInt32BE(16),864);assert.equal(png.readUInt32BE(20),1080);
+assert(png.length>40000);
+console.log('9 görsel tema ve 864 × 1080 PNG testi geçti.');
