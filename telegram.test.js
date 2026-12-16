@@ -27,9 +27,9 @@ env.Date=class extends Date{static now(){return now}};
 env.tg=(k,v)=>k==='getChat'?{username:'test',type:'supergroup',id:-1}:out.push(v);
 const renderLive=env.renderBulletin;env.renderBulletin=()=>({png:true});env.sendCard=q=>{out.push(q);return {message_id:out.length}};
 env.calendar=()=>[];env.pull=()=>['https://www.aa.com.tr/a','https://www.dunya.com/a'].map((url,i)=>({title:'Petrol piyasasında üretim değişikliğinin etkisi '+now,source:i?'Dünya':'AA',url,date:now,text:''}));
-env.Yayin();env.Yayin();assert.equal(out.length,1);
-now=time('10:02');env.calendar=()=>[{...e,time:new Date(now).toISOString()}];env.Yayin();env.Yayin();assert.equal(out.length,2);
-env.pull=()=>[];now=time('23:31');env.Yayin();assert.equal(out.length,3);
+env.Yayin();env.Yayin();assert.equal(out.length,0);
+now=time('10:02');env.calendar=()=>[{...e,time:new Date(now).toISOString()}];env.Yayin();env.Yayin();assert.equal(out.length,1);
+env.pull=()=>[];now=time('23:31');env.Yayin();assert.equal(out.length,2);
 console.log('Normal zaman dilimi, acil geçiş, tekrar ve gece tekrarı geçti.');
 const feeds=vm.runInContext('FEEDS',env);
 assert.equal(new Set(feeds.map(f=>f[1])).size,50);
@@ -42,12 +42,12 @@ assert(!env.good(env.simple('test','Yayın','Veri doğrulanmadı')));
 assert.equal(env.localRows('opec uretimi azaltti')[0][1],1);
 assert.equal(env.important({...story,title:'Ekonomi okulu • Beklenti farkı'}),0);
 assert.equal(env.sameSite('https://evil.com/a','https://www.aa.com.tr/'),false);
-now=time('14:00');env.edition(now,[],{});env.edition(now,[],{});assert.equal(out.filter(x=>x.question).length,1);
+now=time('14:00');env.edition(now,[],{});env.edition(now,[],{});assert.equal(out.filter(x=>x.question).length,0);
 const q={BTCUSD:{pts:[[now,100],[now+15*60000,103],[now+60*60000,104]],t:now+60*60000,v:104,day:4}};
 env.save('WATCH',[[now,'BTCUSD',1,100,0,'Bitcoin']]);
 env.follow(now+15*60000,q);env.follow(now+60*60000,q);env.follow(now+61*60000,q);
 assert.equal(env.read('STATS',[]).length,1);assert.equal(env.read('STATS',[])[0][1],1);
-assert.equal(out.filter(x=>x.caption&&x.caption.includes('dakika sonra')).length,2);
+assert.equal(out.filter(x=>x.caption&&x.caption.includes('dakika sonra')).length,0);
 console.log('Kaynaklar, denetim, anket, takip ve istatistik geçti.');
 assert.equal(env.normalSlot(time('08:59')),null);
 assert.equal(env.normalSlot(time('23:31')),null);
@@ -120,6 +120,7 @@ env.healthReport(now);assert.equal(reports.length,0);
 env.save('HEALTH',{...healthy,BLS:[now,-1,1],retired:[now,-1,1]});env.healthReport(now);
 assert.equal(reports.length,1);assert(reports[0].includes('49/50'));assert(!reports[0].includes('retired'));
 
+now=time('13:00')+86400000;
 const card=env.cardExample(now);
 const tc=fixtures(card.topic);tc[0].source=card.src.split(' •')[0];tc[0].url=card.link;
 const replay=env.article(tc[0],2,true,tc,now);
@@ -156,3 +157,29 @@ for(const x of [{title:'Sabah piyasa bülteni',chart:'ETHUSD',body},{title:'Akş
 }
 assert.equal(env.pct(-.42),'-%0,42');
 console.log('Sabah, akşam, takvim ve radar görsel testleri geçti.');
+now=time('12:00')+2*86400000;
+function company(t,url){
+ const pair=fixtures(t);pair[0].url='https://www.aa.com.tr/'+url;
+ return env.article(pair[0],2,true,pair,now)
+}
+assert.equal(env.selectNews({title:'Petrol piyasasında yeni karar'}),0);
+assert.equal(env.selectNews({title:'THY için hedef fiyat beklentisi'}),0);
+const asels=company('ASELSAN yeni sözleşme imzaladı','contract');
+assert(asels&&env.publicReady(asels));
+assert.equal(asels.rows[0][0],'ASELS');
+assert(Buffer.from(renderLive(asels,{}).getBytes()).length>40000);
+const wrong=fixtures('ASELSAN yeni sözleşme imzaladı');
+wrong[1].title='THY yeni sözleşme imzaladı';
+assert(!env.verified(wrong[0],wrong));
+assert(!env.policy(time('09:15'),90,{},0));
+assert(env.deliver(asels));
+assert(!env.policy(now+119*60000,90,env.read('NEWS_COUNT',{}),now));
+now+=120*60000;
+assert(!env.deliver(company('ASELS yeni sözleşme imzaladı','newurl')));
+assert(env.deliver(company('Garanti BBVA net kâr açıkladı','profit')));
+now+=5*3600000;
+assert(env.deliver(company('Tüpraş temettü kararını açıkladı','dividend')));
+assert(!env.policy(now+121*60000,90,env.read('NEWS_COUNT',{}),now));
+assert(!env.policy(now,85,{day:env.clock(now).day,total:1,other:1},0));
+assert(env.policy(now,100,env.read('NEWS_COUNT',{}),now));
+console.log('BIST şirket eşleştirmesi, PNG, yayın aralığı, günlük kota ve tekrar engeli geçti.');

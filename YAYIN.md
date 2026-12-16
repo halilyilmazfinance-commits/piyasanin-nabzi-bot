@@ -1,4 +1,4 @@
-# Piyasanın Nabzı • Telegram 2.5
+# Piyasanın Nabzı • Telegram 2.6
 
 Canlı yayıncı Apps Script Code.gs dosyasında telegram.gs, banners.gs ve artwork.gs dosyalarının birleşimidir. Üç dosya aynı projede ayrı olarak da kullanılabilir. GitHub Actions test çalıştırır. Python örnekleri ayrı prototiptir. Depodaki değişiklikler Drive’a otomatik geçmez.
 
@@ -8,9 +8,13 @@ Canlı yayıncı Apps Script Code.gs dosyasında telegram.gs, banners.gs ve artw
 
 ## Takvim ve haberler
 
-Yayin dakika tetikleyicisidir. Beş bölge için tek takvim sağlayıcısı Biquote kullanılır. Haber taraması yük durumuna göre yaklaşık 3–15 dakikada bir yapılır. X kaynak listesinden 42 akışa sekiz ek akış ve Biquote haberleri eklenmiştir. Dokuz öncelikli akış ve sıradaki on iki adres çağrılır. HEALTH son tarama zamanını, öğe sayısını ve hata sayısını saklar. Eksik veya erişilemeyen kaynaklar sağlıklı sayılmamalıdır. Farklı alan adlarındaki benzer başlıklar, sayılar ve yön ifadeleri karşılaştırılır. Bu yöntem ajans kopyalarını tamamen ayıramaz. Birincil kurumlar tek başına kabul edilir. Gemini günde en çok 24 çağrı alır. Yerel Türkçe kurallar on konuya ayrılır. Güvenli çeviri yoksa yabancı içerik atlanır.
+Yayin dakika tetikleyicisidir. Beş bölge için tek takvim sağlayıcısı Biquote kullanılır. Haber taraması yük durumuna göre yaklaşık 3–15 dakikada bir yapılır. X kaynak listesinden 42 akışa sekiz ek akış ve Biquote haberleri eklenmiştir. On dört öncelikli akış ve sıradaki yedi adres çağrılır. HEALTH son tarama zamanını, öğe sayısını ve hata sayısını saklar. Eksik veya erişilemeyen kaynaklar sağlıklı sayılmamalıdır. Farklı alan adlarındaki benzer başlıklar, sayılar ve yön ifadeleri karşılaştırılır. Bu yöntem ajans kopyalarını tamamen ayıramaz. Birincil kurumlar tek başına kabul edilir. Gemini günde en çok 24 çağrı alır. Yerel Türkçe kurallar on konuya ayrılır. Güvenli çeviri yoksa yabancı içerik atlanır.
 
-Normal haberler TSİ 09.00–23.30 arasında 09.00 başlangıçlı her iki saatlik dilimde en fazla bir defa gönderilir. İki ve üç yıldızlı gelişmeler günün her saatinde onaylandığında gönderilir. Ayrı programlı yayınlar TSİ 08.30, 10.00, 12.30, 14.00, 16.00, 17.00, 20.00 ve 23.00 için 25 dakika telafi aralığı vardır. Veri yetersizse yayın atlanır. Pazar 20.00 ve 23.00 haftalık görünüm ve ölçümlere ayrılır. Anket oyları sonraki seçenek sırasını etkiler. Fiyatlar gecikmeli olabilir. Vadeli kontratlar spot yerine etiketlenmez. Kartlar yerel PNG çizicisiyle üretilir. PNG doğrulanamazsa gönderim engellenir.
+TSİ 10.00 ve 17.00 bültenleri için 25 dakika telafi süresi vardır. Yeterli veri yoksa yayın atlanır. THYAO, ASELS, TUPRS ve AKBNK arasından son ölçümü en fazla 10 dakika önce olan iki hisseye öncelik verilir. Otomatik anket ve radar kapalıdır. Takip sonuçları yalnızca istatistiklere gider.
+
+TSİ 09.00–23.30 arasında günde en fazla üç seçilmiş haber yayımlanır. Bunlardan en fazla biri BIST şirket haberleri dışında olabilir. Uygun haber yoksa kontenjan boş kalır. Olağan haberler son gönderiden en az 120 dakika sonra ve bir sonraki bültenden en az 120 dakika önce yayımlanır. Aynı şirkette aynı olay türü gün içinde tekrarlanmaz. İki ve üç yıldızlı takvim açıklamaları ve doğrulanmış istisnai olaylar bu sınırların dışındadır. AkisKontrol gönderim yapmadan ayarları ve sayaçları gösterir.
+
+Fiyatlar gecikmeli olabilir. Vadeli kontratlar spot yerine etiketlenmez. Kartlar yerel PNG çizicisiyle üretilir. PNG doğrulanamazsa gönderim engellenir.
 
 ## İşletim
 
@@ -25,6 +29,6 @@ Tarama hatalarında aynı turda en fazla dört alternatif akış denenir. Kaynak
 
 ## Yayın denetimi
 
-Telegram anketleri dışında her grup gönderisi tek bir fotoğraf, açıklama, doğrudan kaynak adresi ve kaynak düğmesi gerektirir. Haberlerde makale adresi, ekonomik verilerde takvim, fiyat hareketlerinde ilgili ürün sayfası kullanılır. Yön ve gerekçe bulunmazsa taslak yayımlanmaz. Çift yönlü senaryolar ↔ ile gösterilir. LAST_CARD son başarılı fotoğrafın Telegram mesaj numarasını ve kaynağını saklar. GorselKontrol geçmiş TCMB örneğini Telegram’a göndermeden üretir.
+Her grup gönderisi tek bir fotoğraf, açıklama, doğrudan kaynak adresi ve kaynak düğmesi gerektirir. Haberlerde makale adresi, ekonomik verilerde takvim, fiyat hareketlerinde ilgili ürün sayfası kullanılır. Yön ve gerekçe bulunmazsa taslak yayımlanmaz. Çift yönlü senaryolar ↔ ile gösterilir. LAST_CARD son başarılı fotoğrafın Telegram mesaj numarasını ve kaynağını saklar. GorselKontrol geçmiş TCMB örneğini Telegram’a göndermeden üretir.
 
-2.5 sürümünde sabah ve akşam bültenleri, radar, takvim ve haberlerin ayrı düzenleri vardır. Günlük değişim önceki kapanışa göredir. Mini grafik yalnız fiyat serisi varsa çizilir. Arşivdeki saat ve fiyat bilgileri korunur. Telegram anketleri kendi yerel biçimini kullanır.
+2.5 sürümünde sabah ve akşam bültenleri, radar, takvim ve haberlerin ayrı düzenleri vardır. Günlük değişim önceki kapanışa göredir. Mini grafik yalnız fiyat serisi varsa çizilir. Arşivdeki saat ve fiyat bilgileri korunur. 
