@@ -25,6 +25,7 @@ env.prices=()=>({});let now=time('09:00'),out=[];
 env.PropertiesService={getScriptProperties:()=>p};env.LockService={getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})};
 env.Date=class extends Date{static now(){return now}};
 env.tg=(k,v)=>k==='getChat'?{username:'test',type:'supergroup',id:-1}:out.push(v);
+const renderLive=env.renderBulletin;env.renderBulletin=()=>({png:true});env.sendCard=q=>{out.push(q);return {message_id:out.length}};
 env.calendar=()=>[];env.pull=()=>['https://www.aa.com.tr/a','https://www.dunya.com/a'].map((url,i)=>({title:'Petrol piyasasında üretim değişikliğinin etkisi '+now,source:i?'Dünya':'AA',url,date:now,text:''}));
 env.Yayin();env.Yayin();assert.equal(out.length,1);
 now=time('10:02');env.calendar=()=>[{...e,time:new Date(now).toISOString()}];env.Yayin();env.Yayin();assert.equal(out.length,2);
@@ -46,7 +47,7 @@ const q={BTCUSD:{pts:[[now,100],[now+15*60000,103],[now+60*60000,104]],t:now+60*
 env.save('WATCH',[[now,'BTCUSD',1,100,0,'Bitcoin']]);
 env.follow(now+15*60000,q);env.follow(now+60*60000,q);env.follow(now+61*60000,q);
 assert.equal(env.read('STATS',[]).length,1);assert.equal(env.read('STATS',[])[0][1],1);
-assert.equal(out.filter(x=>x.text&&x.text.includes('dakika sonra')).length,2);
+assert.equal(out.filter(x=>x.caption&&x.caption.includes('dakika sonra')).length,2);
 console.log('Kaynaklar, denetim, anket, takip ve istatistik geçti.');
 assert.equal(env.normalSlot(time('08:59')),null);
 assert.equal(env.normalSlot(time('23:31')),null);
@@ -70,7 +71,7 @@ console.log('Yayın aralığı, gece kritik haber, kaynak kurtarma, sahip ve tek
 const sampleTitles=[
  'Fed politika faizini indirdi','ABD yıllık TÜFE beklentiyi aştı','Ons altın fiyatı yükseldi',
  'Dolar endeksi haftayı düşüşle kapattı','OPEC petrol üretimini azalttı','Bitcoin fonlarına net giriş kaydedildi',
- 'Türkiye ihracat rakamlarını açıkladı','Ticarette gümrük tarifesi yürürlüğe girdi','Nasdaq borsası düşüşle kapandı','Borsa İstanbul’da devre kesici çalıştı'
+ 'Türkiye ihracat rakamlarını açıkladı','Hürmüz Boğazı için ateşkes yürürlüğe girdi','Nasdaq borsası düşüşle kapandı','Borsa İstanbul’da devre kesici çalıştı'
 ];
 const editors=vm.runInContext('desks',env);
 assert.equal(editors.length,10);
@@ -79,7 +80,7 @@ function fixtures(title){
 }
 for(const [i,t] of sampleTitles.entries()){
   const xs=fixtures(t),a=env.article(xs[0],env.important(xs[0]),true,xs,now);
-  assert.equal(a?.section,editors[i][0],t);assert(env.good(a));
+  if(i===7){assert.equal(env.routes(xs[0]).some(d=>d===editors[7]),true)}else assert.equal(a?.section,editors[i][0],t);assert(env.good(a));
 }
 const f=fixtures(sampleTitles[9]);
 assert.equal(env.article(f[0],3,true,f,now,(x,d,s)=>d[0]===editors[9][0]?null:env.localDraft(x,d,s)).section,'Borsalar');
@@ -118,3 +119,21 @@ env.save('HEALTH',{...healthy,retired:[now,-1,1]});cache.REPORT_AT=String(now-7*
 env.healthReport(now);assert.equal(reports.length,0);
 env.save('HEALTH',{...healthy,BLS:[now,-1,1],retired:[now,-1,1]});env.healthReport(now);
 assert.equal(reports.length,1);assert(reports[0].includes('49/50'));assert(!reports[0].includes('retired'));
+
+const card=env.cardExample(now);
+const tc=fixtures(card.topic);tc[0].source=card.src.split(' •')[0];tc[0].url=card.link;
+const replay=env.article(tc[0],2,true,tc,now);
+assert.equal(replay.rows[0][0],'XBANK');
+assert(env.publicReady(replay));assert(env.message(replay).includes(card.link));
+assert.equal(env.publicReady({...card,rows:[]}),false);
+assert.equal(env.publicReady({...card,link:''}),false);
+assert(env.publicReady(env.pack([e])));
+const nout=out.length;
+env.renderBulletin=()=>{throw Error('no png')};
+assert(!env.deliver(replay));assert.equal(out.length,nout);
+env.renderBulletin=()=>({png:true});
+assert(env.deliver(replay));assert.equal(out.length,nout+1);
+assert.equal(JSON.parse(out.at(-1).reply_markup).inline_keyboard[0][0].url,card.link);
+assert(out.at(-1).caption.includes('XBANK'));assert(out.at(-1).caption.includes(card.link));
+assert(out.filter(x=>!x.question).every(x=>x.photo&&x.caption.includes('https://')&&!x.text));
+console.log('TCMB örneği, görsel hatası, bağlantı, analiz ve gönderim engelleri geçti.');

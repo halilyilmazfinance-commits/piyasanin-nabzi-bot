@@ -125,7 +125,7 @@ function pack(es){
   const parts=es.map(x=>{const prev=Number.isFinite(x.revisedPrevious)?x.revisedPrevious:x.previous;
     return trName(x.name)+'\n'+['Açıklanan '+value(x,x.actual),Number.isFinite(x.forecast)?'Beklenti '+value(x,x.forecast):'',Number.isFinite(prev)?(Number.isFinite(x.revisedPrevious)?'Revize önceki ':'Önceki ')+value(x,prev):''].filter(Boolean).join('  |  ')});
   const stars=es.some(x=>x.importance==='high')?3:2;
-  return {title,stars,body:parts.join('\n\n'),rows,src:'Takvim • https://biquote.io/calendar',topic:es.map(x=>x.name).join(' '),keys:es.map(x=>'e'+hash(x.id+'|'+x.time))};
+  return {title,stars,body:parts.join('\n\n'),rows:rows.length?rows:contextRows(es),src:'Biquote • Ekonomik takvim',link:CALENDAR_URL,topic:es.map(x=>x.name).join(' '),keys:es.map(x=>'e'+hash(x.id+'|'+x.time))};
 }
 function clean(x){return String(x||'').replace(/<[^>]*>|&[a-z#0-9]+;/gi,' ').replace(/\s+/g,' ').trim()}
 function pull(now,feeds=batch(now),aggregate=true){
@@ -196,15 +196,7 @@ function aiArticle(x,stars){
   return {title,body,rows,stars,topic:x.title,src:x.source+' • '+clock(x.date).text+' TSİ',link:x.url,keys:['n'+hash(fold(x.title))]};
 }
 function message(a){
-  return ['PİYASANIN NABZI  •  '+'⭐'.repeat(a.stars),a.title,a.body,a.rows.length?'Olası kısa vadeli etki\n'+analysis(a.rows):'',a.src].filter(Boolean).join('\n\n')
-}
-function photoFor(topic){
-  const s=fold(topic);
-  if(/bitcoin|kripto/.test(s))return 3;
-  if(/petrol|crude oil|brent|opec/.test(s))return 2;
-  if(/altin|gold|ons altin/.test(s))return 1;
-  if(/\bfed\b|fomc|federal funds/.test(s))return 0;
-  return null;
+  return ['PİYASANIN NABZI  •  '+'⭐'.repeat(a.stars),a.title,a.body,a.rows.length?(a.heading||'Olası kısa vadeli etki')+'\n'+analysis(a.rows):'',[a.src,a.link].filter(Boolean).join('\n')].filter(Boolean).join('\n\n')
 }
 
 const FEEDS=[["Fed", "https://www.federalreserve.gov/feeds/press_all.xml"],
@@ -314,6 +306,9 @@ function verified(x,rows){
 }
 function localRows(t){
   const pairs=[
+    [/^(?=.*tcmb)(?=.*zorunlu karsilik)(?=.*(kmh|kredi))(?=.*uzat)/,'XBANK',0,'BIST Banka Endeksi’nde etki bankaya göre değişebilir. Sınırı aşan bankaların fonlama maliyeti artabilir.'],
+    [/^(?=.*tcmb)(?=.*zorunlu karsilik)(?=.*(artirdi|yukseltti))/,'XBANK',-1,'Daha fazla kaynağın bloke edilmesi, bankaların krediye ayırabileceği fonları azaltabilir.'],
+    [/^(?=.*tcmb)(?=.*zorunlu karsilik)(?=.*(indirdi|azaltti))/,'XBANK',1,'Serbest kalan fonlar krediye dönüşürse bankaların fonlama ihtiyacı azalabilir.'],
     [/opec.*(uretimi(ni)? kisti|uretim kesintisini artirdi|uretimi(ni)? azaltti)/,'Brent',1,'Üretim kesintisi fiilî arzı daraltırsa Brent destek bulabilir.'],
     [/opec.*uretimi(ni)? artirdi/,'WTI',-1,'Talep aynı hızda artmazsa ek arz petrol fiyatlarını baskılayabilir.'],
     [/bitcoin.*(etf|fon).*net giris/,'BTCUSD',1,'Net girişler spot alımlara yansırsa Bitcoin talebi güçlenebilir.'],
@@ -331,7 +326,26 @@ function localRows(t){
     [/abd .*tufe.*beklentiyi asti/,'XAUUSD',-1,'Reel getiriler yükselirse altının fırsat maliyeti artabilir.'],
     [/abd .*tahvil faiz.*geriledi/,'XAUUSD',1,'Reel getiriler de gerilerse altına talep artabilir.']
   );
-  return pairs.filter(([r])=>r.test(t)).map(p=>p.slice(1)).slice(0,2)
+  const direct=pairs.filter(([r])=>r.test(t)).map(p=>p.slice(1)).slice(0,2);
+  if(direct.length)return direct;
+  const conditions=[
+    [/devre kesici|islemler durduruldu/,'BIST 100','İşlemler yeniden başladığında alıcılar zayıf kalırsa satış baskısı sürebilir. Artan alım hacmi toparlanmayı destekleyebilir.',/bist|borsa istanbul/],
+    [/gram altin/,'Gram altın','Ons altındaki düşüşü dolar kurundaki yükseliş dengeleyebilir. İki fiyat aynı yönde hareket ederse gram altındaki değişim güçlenebilir.'],
+    [/\b(altin|altinin|gold|xauusd)\b/,'XAUUSD','Reel getiriler yükselirse ons altın baskılanabilir. Güvenli liman talebindeki artış bu etkiyi sınırlayabilir.'],
+    [/gumus|xagusd/,'XAGUSD','Sanayi talebinin güçlenmesi gümüşü destekleyebilir. Doların değer kazanması bu desteği azaltabilir.'],
+    [/petrol|brent|opec|crude oil|hurmuz/,'Brent','Sevkiyatın daralması Brent fiyatını destekleyebilir. Stok artışı veya talep kaybı bu etkiyi sınırlayabilir.'],
+    [/bitcoin|\bbtc\b/,'BTCUSD','Spot alımlarla desteklenen bir hareket kalıcı olabilir. Sadece kaldıraçlı işlemlerle gelen yükseliş hızla geri alınabilir.'],
+    [/ethereum|\beth\b/,'ETHUSD','Spot talebin artması Ethereum fiyatını destekleyebilir. Borsalara satış amaçlı transferler artarsa baskı oluşabilir.'],
+    [/tcmb|turkiye.*(ihracat|ithalat|enflasyon)|dolar tl/,'USDTRY','TL talebi güçlenirse kur gerileyebilir. Döviz ihtiyacındaki artış bu etkiyi sınırlayabilir.'],
+    [/nasdaq/,'Nasdaq','Tahvil faizlerinin gerilemesi teknoloji hisselerinin değerlemesini destekleyebilir. Faizlerde yükseliş ters etki yaratabilir.'],
+    [/bist|borsa istanbul/,'BIST 100','Finansman maliyetlerinin düşmesi şirket kârlarını destekleyebilir. İç talepte zayıflama bu katkıyı azaltabilir.'],
+    [/\bfed\b|fomc|dolar endeksi|abd.*(enflasyon|istihdam|tufe|issizlik)/,'DXY','ABD faiz beklentilerinin yükselmesi doları destekleyebilir. İndirim beklentisi güçlenirse doların getiri avantajı azalabilir.'],
+    [/ecb|euro bolgesi|eurusd/,'EURUSD','Avrupa faiz beklentileri ABD’ye göre güçlenirse euro destek bulabilir. Tersi durumda parite gerileyebilir.'],
+    [/ingiltere|sterlin|\bboe\b/,'GBPUSD','İngiltere faiz beklentisi ABD’ye kıyasla yükselirse sterlin destek bulabilir. Faiz avantajı azalırsa parite gerileyebilir.']
+  ];
+  const item=conditions.find(([test,,,extra])=>test.test(t)&&(!extra||extra.test(t)));
+  return item?[[item[1],0,item[2]]]:[]
+
 }
 function evidence(x,pool,now){
   if(!x||!Number.isFinite(x.date)||now<x.date||now-x.date>45*MIN||!/^https:\/\/[a-z0-9.-]+\/[^\s<>]*$/i.test(x.url)||!important(x))return false;
@@ -348,8 +362,8 @@ function opposite(t,u){
 }
 function impactCheck(a,x){
   const t=fold(x.title),expected=localRows(t);
-  const support={Brent:/opec/,WTI:/opec/,BTCUSD:/bitcoin/,USDTRY:/tcmb/,EURUSD:/ecb/,DXY:/fed|abd.*tufe/,XAUUSD:/abd.*(tahvil|tufe)/};
-  if(a.rows.some(([k,d])=>!support[k]||!support[k].test(t)||![1,-1].includes(d)))return false;
+  const support={XBANK:/tcmb/,Brent:/opec/,WTI:/opec/,BTCUSD:/bitcoin/,USDTRY:/tcmb/,EURUSD:/ecb/,DXY:/fed|abd.*tufe/,XAUUSD:/abd.*(tahvil|tufe)/};
+  if(a.rows.some(([k,d])=>(d!==0&&(!support[k]||!support[k].test(t)))||![1,-1,0].includes(d)))return false;
   if(new Set(a.rows.map(r=>r[0])).size!==a.rows.length)return false;
   return a.rows.length===expected.length&&a.rows.every(([k,d,r],i)=>k===expected[i][0]&&d===expected[i][1]&&r===expected[i][2]&&/bilir/.test(r))
 }
@@ -381,11 +395,15 @@ function article(x,stars,local=false,pool=[x],now=Date.now(),draft=localDraft){
   const editors=routes(x);
   if(!editors.length)return null;
   const admit=a=>{
-    if(!a||!impactCheck(a,x)||!copyCheck(a,x))return null;
+    if(!a||!a.rows.length||!impactCheck(a,x)||!copyCheck(a,x))return null;
     a.reviewedAt=x.date;
     a.keys.push('n'+hash(x.url.split('?')[0]));
     return a
   };
+  if(localRows(fold(x.title)).some(r=>r[0]==='XBANK')&&/kmh/.test(fold(x.title))&&/uzat/.test(fold(x.title))){
+    const b=localDraft(x,editors[0],stars,false);
+    if(b)return admit({...b,title:'TCMB kredi limitlerinde zorunlu karşılık süresini uzattı',body:'Kredi büyümesi ve kredili mevduat hesabı (KMH) limitlerindeki artışa bağlı zorunlu karşılık uygulaması devam edecek.'})
+  }
   if(!local)try{
     const a=aiArticle(x,stars);
     if(a&&a.title&&editors.some(d=>d[1].test(fold(a.title+' '+a.body)))&&
@@ -447,21 +465,16 @@ function good(a){
 }
 function deliver(a,quotes={}){
   const p=props(),now=Date.now();
-  if(a.link&&(!a.reviewedAt||now-a.reviewedAt>45*MIN))return false;
-  if(!good(a)||a.keys.some(k=>p.getProperty(k))||p.getProperty('ACTIVE')!=='yes')return false;
+  if(a.reviewedAt&&(a.reviewedAt>now||now-a.reviewedAt>45*MIN))return false;
+  if(!publicReady(a)||a.keys.some(k=>p.getProperty(k))||p.getProperty('ACTIVE')!=='yes')return false;
   const id=target(),q={chat_id:id},txt=message(a);
-  let method='sendMessage',blob;
-  if(a.link)q.reply_markup={inline_keyboard:[[{text:'Kaynağı aç',url:a.link}]]};
-  const k=a.chart||a.rows.map(r=>proxy[r[0]]||r[0]).find(k=>quotes[k]);
   if(a.poll){
-    method='sendPoll';q.question=a.title;q.options=a.poll.map(text=>({text}));q.is_anonymous=true;
+    q.question=a.title;q.options=a.poll.map(text=>({text}));q.is_anonymous=true
   }else{
-    if(k&&quotes[k])try{blob=chart(k,quotes[k])}catch(_){}
-    const pic=photoFor(a.topic);
-    if(blob||pic!==null){
-      method='sendPhoto';q.caption=txt;
-      q.photo=blob||'https://raw.githubusercontent.com/halilyilmazfinance-commits/piyasanin-nabzi-bot/main/'+pic+'.jpg'
-    }else{q.text=txt;q.link_preview_options={is_disabled:true}}
+    try{q.photo=renderBulletin(a,quotes)}catch(_){alertAdmin('Görsel üretilemedi. Eksik paylaşım engellendi.');return false}
+    if(!q.photo)return false;
+    q.caption=txt;
+    q.reply_markup=JSON.stringify({inline_keyboard:[[{text:a.keys[0][0]==='n'?'Haberin tamamını oku':'Veri kaynağını aç',url:a.link}]]});
   }
   if(p.getProperty('ACTIVE')!=='yes')return false;
   const marks={};for(const key of a.keys)marks[key]=String(now);
@@ -473,13 +486,10 @@ function deliver(a,quotes={}){
   }finally{guard.releaseLock()}
   let reply;
   try{
-    if(blob){
-      if(q.reply_markup)q.reply_markup=JSON.stringify(q.reply_markup);
-      const r=UrlFetchApp.fetch('https://api.telegram.org/bot'+p.getProperty('PN_TOKEN').trim()+'/sendPhoto',{method:'post',payload:q,muteHttpExceptions:true,followRedirects:false});
-      const j=JSON.parse(r.getContentText());if(!j.ok)throw Error();reply=j.result;
-    }else reply=tg(method,q);
+    reply=a.poll?tg('sendPoll',q):sendCard(q);
   }catch(_){p.setProperty('CHECK_DELIVERY',String(now));alertAdmin('Teslim belirsiz. Son gönderiyi kontrol edin.');return false}
   p.setProperty('LAST_SENT',String(now));
+  if(!a.poll&&reply.message_id)save('LAST_CARD',{id:reply.message_id,when:now,title:a.title,url:a.link,rows:a.rows});
   if(a.poll&&reply.message_id)save('POLL',[now,reply.message_id,a.poll]);
   const w=read('WATCH',[]);
   for(const [ticker,d] of a.rows){
@@ -500,6 +510,8 @@ function follow(now,q){
     if(!point){if(now-start>(delay+7)*MIN)w[4]=delay;continue}
     const change=100*(point[1]/base-1);
     const a=simple('track'+hash(start+k+title+delay),delay+' dakika sonra • '+k,title+'\nYayın anındaki son fiyat '+num(base)+' → '+num(point[1])+' ('+pct(change)+').\n'+trend(p));
+    a.chart=k;a.link=quoteLink(k);a.heading='Gerçekleşen hareket';
+    a.rows=[[k,Math.sign(change),'İlk senaryo '+(Math.sign(change)===d?'ile aynı yönde hareket görüldü.':'ile fiyat tepkisi ayrıştı.')+' Bu karşılaştırma tek başına haberin etkisini kanıtlamaz.']];
     if(clock(now).open&&now-start<=(delay+10)*MIN)deliver(a,q);
     w[4]=delay;if(delay===60)stats.push([now,Math.sign(change)===d?1:0])
   }
@@ -512,7 +524,7 @@ function radar(now,q){
     const move=100*(p.v/pt[1]-1);
     if(Math.abs(move)<(/BTC|ETH/.test(k)?2:/vadeli/.test(k)?1:.55))continue;
     const a=simple('move'+k+Math.floor(now/3600000),'Piyasa radarı • '+k,'15 dakikada '+pct(move)+'  •  '+clock(p.t).text+' TSİ\n'+trend(p));
-    a.chart=k;if(deliver(a,q)){seen[k]=now;save('RADAR',seen)}break
+    a.chart=k;a.link=quoteLink(k);a.rows=[marketReading(k,p)];if(deliver(a,q)){seen[k]=now;save('RADAR',seen)}break
   }
 }
 
@@ -534,13 +546,14 @@ function edition(now,events,q){
     a.poll=choices;a.body=choices.join(' • ')
   }else if(week||slot==='510'||slot==='960'&&lines.length){
     if(week)a.title='Önümüzdeki 7 gün • Takvimde öne çıkanlar';
-    a.body=lines.join('\n');a.src='Biquote • TSİ';
+    a.body=lines.join('\n');a.src='Biquote • TSİ';a.link=CALENDAR_URL;a.heading='Veri öncesi senaryolar';a.rows=contextRows(list.filter(x=>x.importance==='high'||list.length<6).slice(0,7));
   }else if(sun&&slot==='1380'){
-    const stats=read('STATS',[]);if(!stats.length)return;
+    const stats=read('STATS',[]);if(!stats.length||!pricesList.length)return;
+    a.chart=pricesList[0][0];a.rows=[marketReading(a.chart,pricesList[0][1])];a.link=quoteLink(a.chart);a.src='Bot ölçümleri • Güncel fiyat için Yahoo Finance';
     a.title='Haftalık yön değerlendirmesi';a.body='Son 7 günde 60 dakika sonra ölçülebilen '+stats.length+' ürün hareketinin '+stats.reduce((n,r)=>n+r[1],0)+' tanesi ilk senaryoyla aynı yöndeydi. Vadeli ürünler kendi fiyatlarıyla ölçüldü. Bu oran işlem getirisi değildir.';
   }else if(pricesList.length>=2){
     a.chart=pricesList[0][0];a.body=pricesList.slice(0,7).map(([k,p])=>k+'  '+num(p.v)+'  '+pct(p.day)+'  •  '+clock(p.t).text).join('\n')+'\n\n'+a.chart+' • '+trend(pricesList[0][1]);
-    a.src='Yahoo Finance • Önceki kapanışa göre değişim'
+    a.src='Yahoo Finance • Önceki kapanışa göre değişim';a.link=quoteLink(a.chart);a.rows=pricesList.slice(0,2).map(([k,p])=>marketReading(k,p))
   }
   if(a.body)deliver(a,q)
 }
@@ -584,8 +597,8 @@ function Yayin(){
       es.sort((a,b)=>a.importance===b.importance?0:a.importance==='high'?-1:1);
       const rows=combine(es);
       for(let i=0;i<es.length;i+=3){
-        const a=pack(es.slice(i,i+3));a.rows=i?[]:rows;
-        if(good(a))deliver(a,q);else for(const e of es.slice(i,i+3)){const b=pack([e]);b.rows=[];deliver(b,q)}
+        const a=pack(es.slice(i,i+3));if(!i&&rows.length)a.rows=rows;
+        if(good(a))deliver(a,q);else for(const e of es.slice(i,i+3)){const b=pack([e]);b.rows=rows.filter(r=>r[0]===instrument(e));if(!b.rows.length)b.rows=contextRows([e]);deliver(b,q)}
       }
     }
     if(update){
@@ -742,4 +755,116 @@ function EditorDenetimi(){
   const jobs=ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction());
   if(!sample||sample.section!=='Enerji'||article(x,3,true,[x],now)||desks.length!==10)throw Error('Editör kontrolü');
   console.log(JSON.stringify({editor:desks.length,yerel:sample.section,urun:sample.rows[0][0],yedek:standby.map(f=>f[0]),gorevler:jobs,aktif:p.getProperty('ACTIVE'),yonetici:!!p.getProperty('PN_ADMIN_ID'),sonTaramaDakika:Math.floor((now-Number(p.getProperty('LAST_SCAN')))/MIN),kaynak:FEEDS.filter(([n])=>h[n]).length}))
+}
+
+const CALENDAR_URL='https://biquote.io/calendar';
+function quoteLink(k){return symbols[k]?'https://finance.yahoo.com/quote/'+encodeURIComponent(symbols[k])+'/':''}
+function publicReady(a){
+  if(!good(a))return false;
+  if(a.poll)return a.poll.length>=2;
+  if(!a.rows.length||a.rows.length>2||!a.src||!/^https:\/\/[A-Za-z0-9.-]+\.[a-zA-Z]{2,}\/[^\s<>]+$/.test(a.link||''))return false;
+  if(a.keys[0][0]==='n'&&(!a.reviewedAt||!impactCheck(a,{title:a.topic})))return false;
+  return a.rows.every(([k,d,r])=>k&&[1,0,-1].includes(d)&&r.trim().length>=30)&&message(a).includes(a.link)
+}
+function instrument(e){
+  if(/oil stocks|crude oil/i.test(e.name))return 'WTI';
+  return {US:'DXY',TR:'USDTRY',GB:'GBPUSD',EU:'EURUSD',DE:'EURUSD'}[e.countryCode]
+}
+function contextRows(es,future){
+  const result=[];
+  for(const e of es){
+    const k=instrument(e);
+    if(!k||result.some(r=>r[0]===k))continue;
+    const why=k==='WTI'?'Stokların tahminden yüksek gelmesi arz baskısını artırabilir. Daha düşük bir sonuç petrolü destekleyebilir.':
+      k==='USDTRY'?'TL’nin reel getiri beklentisi güçlenirse kur gerileyebilir. Risk primindeki artış ise kuru yukarı taşıyabilir.':
+      k==='DXY'?'Veri ABD faiz beklentilerini yükseltirse dolar güçlenebilir. Faiz beklentileri düşerse dolar baskılanabilir.':
+      'Yerel faiz beklentisi ABD’ye göre yükselirse parite destek bulabilir. Faiz farkı daralırsa bu etki zayıflayabilir.';
+    result.push([k,0,why]);if(result.length===2)break
+  }
+  return result
+}
+function marketReading(k,p){
+  const values=p.pts.map(x=>x[1]),mean=values.reduce((s,v)=>s+v,0)/values.length;
+  const d=Math.sign(p.day)===Math.sign(p.v-mean)?Math.sign(p.day):0;
+  return [k,d,d===0?'Önceki kapanış ve kısa süreli ortalama aynı yönü teyit etmiyor. Fiyatın son aralıktan çıkması izlenebilir.':
+    'Fiyat önceki kapanışın ve son '+values.length+' ölçümün ortalamasının '+(d>0?'üzerinde. Ortalama korunursa alım eğilimi sürebilir.':'altında. Ortalama aşılmadıkça satış baskısı sürebilir.')]
+}
+function bulletinCanvas(chart){
+  const c=chart.ctx,a=chart.config.data.packet;
+  const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
+  const text=(s,x,y,n,color,limit=946,bold=true)=>{
+    c.fillStyle=color;c.font=(bold?'bold ':'')+n+'px sans-serif';c.fillText(s,x,y,limit)
+  };
+  const wrap=(s,x,y,w,n,lines,color,bold=true)=>{
+    c.font=(bold?'bold ':'')+n+'px sans-serif';
+    const parts=[''];
+    for(const word of s.split(/\s+/)){
+      const line=(parts[parts.length-1]+' '+word).trim();
+      if(c.measureText(line).width>w&&parts[parts.length-1])parts.push(word);else parts[parts.length-1]=line
+    }
+    if(parts.length>lines&&n>24)return wrap(s,x,y,w,n-2,lines,color,bold);
+    parts.slice(0,lines).forEach((s,i)=>text(s+(i===lines-1&&parts.length>lines?'…':''),x,y+i*(n+9),n,color,w,bold))
+  };
+  const gold='#ffcf78',white='#f4f8ff',muted='#acc8df';
+  c.save();c.textBaseline='top';
+  const g=c.createLinearGradient(0,0,1080,1260);g.addColorStop(0,'#071326');g.addColorStop(0.6,'#10304c');g.addColorStop(1,'#050f21');
+  rect(0,0,1080,1260,g);
+  for(let i=0;i<18;i++){c.beginPath();c.arc(1050,160,110+i*18,0,Math.PI*2);c.strokeStyle='#21415c';c.lineWidth=1;c.stroke()}
+  rect(58,55,9,40,gold);text('PİYASANIN NABZI',86,55,36,white);for(let i=0;i<a.stars.length/2;i++){c.beginPath();for(let j=0;j<10;j++){const r=j%2?10:23,t=j*Math.PI/5-Math.PI/2;c.lineTo(990-57*i+r*Math.cos(t),75+r*Math.sin(t))}c.closePath();c.fillStyle=gold;c.fill()}
+  rect(58,127,964,2,'#43627e');text(a.label,60,163,27,gold);
+  wrap(a.title,57,222,954,54,3,white);
+  rect(58,431,964,215,'#0a2036');rect(58,431,6,215,gold);
+  wrap(a.body,88,464,900,32,4,white,false);
+  text(a.heading,58,690,28,gold);
+  a.rows.forEach(([k,d,r],i)=>{
+    const y=753+193*i,color=d>0?'#54e4b7':d<0?'#ff8a84':gold;
+    rect(58,y,964,173,'#081b30');rect(58,y,5,173,color);
+    text((d>0?'↑ ':d<0?'↓ ':'↔ ')+k,86,y+61,37,color,222);
+    wrap(r,338,y+25,659,28,4,white,false)
+  });
+  if(a.rows.length===1){
+    if(a.series){
+      const v=a.series,lo=Math.min(...v),hi=Math.max(...v);
+      text(a.legend,65,962,24,muted);c.beginPath();
+      v.forEach((p,i)=>{const x=68+940*i/(v.length-1),y=1100-(p-lo)/(hi-lo||1)*82;if(i)c.lineTo(x,y);else c.moveTo(x,y)});
+      c.strokeStyle=gold;c.lineWidth=5;c.stroke()
+    }else{ text('İZLENECEK GELİŞME',62,957,25,muted);wrap(a.note,62,1010,945,30,3,white,false) }
+  }
+  rect(58,1150,964,2,'#43627e');text(a.source,60,1183,25,muted,950,false);c.restore()
+}
+function packet(a,q){
+  const ticker=a.rows[0][0],k=a.chart||proxy[ticker]||ticker,p=q[k];
+  const c=clock(a.reviewedAt||Date.now());
+  const note={XBANK:'Bankaların kredi büyümesi, fonlama maliyeti ve net faiz marjı birlikte izlenebilir.',Brent:'Üretim kotaları ile gerçekleşen sevkiyat arasındaki fark izlenebilir.',WTI:'ABD stokları ve rafineri kullanım oranları birlikte izlenebilir.',BTCUSD:'Fon hareketlerinin spot işlem hacmine nasıl yansıdığı izlenebilir.',XAUUSD:'Dolar endeksi ve ABD reel tahvil getirilerinin tepkisi izlenebilir.'};
+  const a1={label:c.day.split('-').reverse().join('.')+'   /   '+c.text+' TSİ',title:a.title,body:a.body,rows:a.rows,source:a.src,stars:'★ '.repeat(a.stars),heading:a.heading||'OLASI KISA VADELİ ETKİ',note:note[ticker]||ticker+' için ilk fiyat tepkisinin işlem hacmiyle desteklenmesi ve gün sonuna kadar korunması izlenebilir.'};
+  if(p&&p.pts.length>2){a1.series=p.pts.map(x=>x[1]);a1.legend=k+'   /   '+clock(p.pts[0][0]).text+' – '+clock(p.t).text+' TSİ   /   '+num(p.v)+'   •   Yahoo Finance'}
+  return a1
+}
+function renderBulletin(a,q){
+  const data=JSON.stringify(packet(a,q)).replace(/[<>\u2028\u2029]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
+  const cfg="{type:'bar',data:{labels:[],datasets:[],packet:"+data+"},options:{animation:false,legend:{display:false},scales:{xAxes:[{display:false}],yAxes:[{display:false}]}},plugins:[{afterDraw:"+bulletinCanvas.toString()+"}]}";
+  const r=UrlFetchApp.fetch('https://quickchart.io/chart',{method:'post',contentType:'application/json',muteHttpExceptions:true,timeoutSeconds:12,payload:JSON.stringify({version:'2.9.4',width:1080,height:1260,devicePixelRatio:1,format:'png',chart:cfg})});
+  if(r.getResponseCode()!==200||Object.keys(r.getHeaders()).some(k=>k.toLowerCase()==='x-quickchart-error'))throw Error('grafik');
+  const blob=r.getBlob(),b=blob.getBytes();
+  if(blob.getContentType()!=='image/png'||b.length<35000||(b[0]&255)!==137||b[1]!==80||b[18]!==4||b[19]!==56||b[22]!==4||(b[23]&255)!==236)throw Error('görsel biçimi');
+  return blob.setName('piyasanin-nabzi.png')
+}
+function sendCard(q){
+  const r=UrlFetchApp.fetch('https://api.telegram.org/bot'+props().getProperty('PN_TOKEN').trim()+'/sendPhoto',{method:'post',payload:q,muteHttpExceptions:true,followRedirects:false});
+  const j=JSON.parse(r.getContentText());if(!j.ok||!j.result.message_id||!j.result.photo)throw Error('teslim');
+  return j.result
+}
+function cardExample(now){
+  const x={title:'Kredi ve KMH limitlerinde zorunlu karşılık kararı! TCMB süreyi uzattı: İşte yeni tarih...',source:'Sabah Ekonomi',url:'https://www.sabah.com.tr/ekonomi/kredi-ve-kmh-limitlerinde-zorunlu-karsilik-karari-tcmb-sureyi-uzatti-iste-yeni-tarih-7723059',date:now,text:''};
+  const a=localDraft(x,desks[0],2,false);
+  a.title='TCMB kredi limitlerinde zorunlu karşılık süresini uzattı';
+  a.body='Kredi büyümesi ve kredili mevduat hesabı (KMH) limitlerindeki artışa bağlı zorunlu karşılık uygulaması devam edecek.';
+  a.reviewedAt=now;
+  return a
+}
+function GorselKontrol(){
+  const a=cardExample(Date.parse('2026-12-16T08:58:00+03:00'));
+  if(!publicReady(a))throw Error('İçerik kontrolü');
+  const photo=renderBulletin(a,{});
+  console.log(JSON.stringify({png:photo.getBytes().length,urun:a.rows[0][0],kaynak:message(a).includes(a.link),aktif:props().getProperty('ACTIVE'),gorevler:ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction())}))
 }

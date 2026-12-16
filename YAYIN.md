@@ -1,4 +1,4 @@
-# Piyasanın Nabzı • Telegram 2.2
+# Piyasanın Nabzı • Telegram 2.3
 
 Canlı yayıncı Apps Script Code.gs dosyasındaki telegram.gs kopyasıdır. GitHub Actions test çalıştırır. Python örnekleri ayrı prototiptir. Depodaki değişiklikler Drive’a otomatik geçmez.
 
@@ -10,7 +10,7 @@ Canlı yayıncı Apps Script Code.gs dosyasındaki telegram.gs kopyasıdır. Git
 
 Yayin dakika tetikleyicisidir. Beş bölge için tek takvim sağlayıcısı Biquote kullanılır. Haber taraması yük durumuna göre yaklaşık 3–15 dakikada bir yapılır. X kaynak listesinden 42 akışa sekiz ek akış ve Biquote haberleri eklenmiştir. Dokuz öncelikli akış ve sıradaki on iki adres çağrılır. HEALTH son tarama zamanını, öğe sayısını ve hata sayısını saklar. Eksik veya erişilemeyen kaynaklar sağlıklı sayılmamalıdır. Farklı alan adlarındaki benzer başlıklar, sayılar ve yön ifadeleri karşılaştırılır. Bu yöntem ajans kopyalarını tamamen ayıramaz. Birincil kurumlar tek başına kabul edilir. Gemini günde en çok 24 çağrı alır. Yerel Türkçe kurallar on konuya ayrılır. Güvenli çeviri yoksa yabancı içerik atlanır.
 
-Normal haberler TSİ 09.00–23.30 arasında 09.00 başlangıçlı her iki saatlik dilimde en fazla bir defa gönderilir. İki ve üç yıldızlı gelişmeler günün her saatinde onaylandığında gönderilir. Ayrı programlı yayınlar TSİ 08.30, 10.00, 12.30, 14.00, 16.00, 17.00, 20.00 ve 23.00 için 25 dakika telafi aralığı vardır. Veri yetersizse yayın atlanır. Pazar 20.00 ve 23.00 haftalık görünüm ve ölçümlere ayrılır. Anket oyları sonraki seçenek sırasını etkiler. Fiyatlar gecikmeli olabilir. Vadeli kontratlar spot yerine etiketlenmez. QuickChart yalnızca açık piyasa grafik verisini alır. Grafik alınamazsa metin veya konu görseli kullanılır.
+Normal haberler TSİ 09.00–23.30 arasında 09.00 başlangıçlı her iki saatlik dilimde en fazla bir defa gönderilir. İki ve üç yıldızlı gelişmeler günün her saatinde onaylandığında gönderilir. Ayrı programlı yayınlar TSİ 08.30, 10.00, 12.30, 14.00, 16.00, 17.00, 20.00 ve 23.00 için 25 dakika telafi aralığı vardır. Veri yetersizse yayın atlanır. Pazar 20.00 ve 23.00 haftalık görünüm ve ölçümlere ayrılır. Anket oyları sonraki seçenek sırasını etkiler. Fiyatlar gecikmeli olabilir. Vadeli kontratlar spot yerine etiketlenmez. QuickChart yalnızca kamuya açık haber, analiz ve fiyat verilerinden kart üretir. PNG doğrulanamazsa gönderim engellenir.
 
 ## İşletim
 
@@ -21,3 +21,8 @@ Teslim belirsizse CHECK_DELIVERY ve tekrar kilidi korunur. Telegram geçmişi ko
 Haberler için merkez bankaları, ekonomik veriler, değerli metaller, döviz, enerji, kripto, Türkiye, jeopolitik, borsalar ve acil gelişmeler için on kural grubu vardır. Gemini çağrısı başarısızsa 30 dakika beklenir. Günlük 24 çağrı sınırı TSİ gün değişiminde sıfırlanır. İlk uygun yerel taslak başarısızsa diğer eşleşen konu denenir. Son seçenek kaynak metinden konuya uygun tam cümledir. Üç kontrol kaynağın güncelliğini ve çelişkileri, ürün ve yönü, Türkçe metin ve sayı tutarlılığını sınar. Bunlar otomatik kurallardır. Uygun taslak bulunmazsa haber atlanır.
 
 Tarama hatalarında aynı turda en fazla dört alternatif akış denenir. Kaynak hataları, eski kontroller ve iyileşme durumu Nobet üzerinden en fazla altı saatte bir doğrulanmış grup sahibine özel bildirilir. BACKUP son taramadaki yedek seçimlerini, LAST_EDITOR son başarılı haberin editörünü tutar. EditorDenetimi dışarıya mesaj göndermeden örnek verilerle yerel kuralları kontrol eder.
+
+
+## Yayın denetimi
+
+Telegram anketleri dışında her grup gönderisi tek bir fotoğraf, açıklama, doğrudan kaynak adresi ve kaynak düğmesi gerektirir. Haberlerde makale adresi, ekonomik verilerde takvim, fiyat hareketlerinde ilgili ürün sayfası kullanılır. Yön ve gerekçe bulunmazsa taslak yayımlanmaz. Çift yönlü senaryolar ↔ ile gösterilir. LAST_CARD son başarılı fotoğrafın Telegram mesaj numarasını ve kaynağını saklar. GorselKontrol geçmiş TCMB örneğini Telegram’a göndermeden üretir.
