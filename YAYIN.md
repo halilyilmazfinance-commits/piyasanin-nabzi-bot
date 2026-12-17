@@ -1,4 +1,4 @@
-# Piyasanın Nabzı • Telegram 2.6
+# Piyasanın Nabzı • Telegram 2.7
 
 Canlı yayıncı Apps Script Code.gs dosyasında telegram.gs, banners.gs ve artwork.gs dosyalarının birleşimidir. Üç dosya aynı projede ayrı olarak da kullanılabilir. GitHub Actions test çalıştırır. Python örnekleri ayrı prototiptir. Depodaki değişiklikler Drive’a otomatik geçmez.
 
@@ -8,11 +8,13 @@ Canlı yayıncı Apps Script Code.gs dosyasında telegram.gs, banners.gs ve artw
 
 ## Takvim ve haberler
 
-Yayin dakika tetikleyicisidir. Beş bölge için tek takvim sağlayıcısı Biquote kullanılır. Haber taraması yük durumuna göre yaklaşık 3–15 dakikada bir yapılır. X kaynak listesinden 42 akışa sekiz ek akış ve Biquote haberleri eklenmiştir. On dört öncelikli akış ve sıradaki yedi adres çağrılır. HEALTH son tarama zamanını, öğe sayısını ve hata sayısını saklar. Eksik veya erişilemeyen kaynaklar sağlıklı sayılmamalıdır. Farklı alan adlarındaki benzer başlıklar, sayılar ve yön ifadeleri karşılaştırılır. Bu yöntem ajans kopyalarını tamamen ayıramaz. Birincil kurumlar tek başına kabul edilir. Gemini günde en çok 24 çağrı alır. Yerel Türkçe kurallar on konuya ayrılır. Güvenli çeviri yoksa yabancı içerik atlanır.
+Yayin dakika tetikleyicisidir. Beş bölge için tek takvim sağlayıcısı Biquote kullanılır. Olağan tarama aralığı açık saatlerde 10, diğer saatlerde 18 dakikadır. Uzayan taramalarda 20 dakikaya kadar çıkar. Kayan 24 saatte en fazla 112 otomatik tur çalışır. Her turda 100 yayıncı alan adından 50 farklı alan seçilir. Başarısız olanlar için kalan havuzdan üç ek deneme grubu alınabilir. Biquote bu sayıya dahil değildir. TaramaKontrol gruba yazmadan bir turu kaydeder. BACKUP.ok tarihli ve bağlantılı içerik okunabilen alan sayısıdır. Bu ölçü yeni haber adedini göstermez.
+
+Doğrudan RSS ve yayıncı alanına göre filtrelenmiş Google Haberler RSS kullanılır. KAP ve SPK başlıkları arama dizini üzerinden izlenir. Dizin kaydı tek başına resmî teyit sayılmaz. BIST 100 kodları KAP Endeksler tablosundan alınmıştır (https://kap.org.tr/tr/api/company/indices/pdf/endeksler). Endeks değişimlerinde XU100 ve BIST_NAMES güncellenmelidir. HEALTH son tarama zamanını, öğe sayısını ve hata sayısını saklar. Eksik veya erişilemeyen kaynaklar sağlıklı sayılmamalıdır. Farklı alan adlarındaki benzer başlıklar, sayılar ve yön ifadeleri karşılaştırılır. Bu yöntem ajans kopyalarını tamamen ayıramaz. Birincil kurumlar tek başına kabul edilir. Gemini günde en çok 24 çağrı alır. Yerel Türkçe kurallar on konuya ayrılır. Güvenli çeviri yoksa yabancı içerik atlanır.
 
 TSİ 10.00 ve 17.00 bültenleri için 25 dakika telafi süresi vardır. Yeterli veri yoksa yayın atlanır. THYAO, ASELS, TUPRS ve AKBNK arasından son ölçümü en fazla 10 dakika önce olan iki hisseye öncelik verilir. Otomatik anket ve radar kapalıdır. Takip sonuçları yalnızca istatistiklere gider.
 
-TSİ 09.00–23.30 arasında günde en fazla üç seçilmiş haber yayımlanır. Bunlardan en fazla biri BIST şirket haberleri dışında olabilir. Uygun haber yoksa kontenjan boş kalır. Olağan haberler son gönderiden en az 120 dakika sonra ve bir sonraki bültenden en az 120 dakika önce yayımlanır. Aynı şirkette aynı olay türü gün içinde tekrarlanmaz. İki ve üç yıldızlı takvim açıklamaları ve doğrulanmış istisnai olaylar bu sınırların dışındadır. AkisKontrol gönderim yapmadan ayarları ve sayaçları gösterir.
+TSİ 09.00–23.30 arasında günde yeterli haber varsa 4–6 seçilmiş haber hedeflenir. Bunlardan en fazla üçü BIST şirket haberleri dışında olabilir. Uygun haber yoksa kontenjan boş kalır. Olağan haberler son gönderiden en az 95 dakika sonra ve bir sonraki bültenden en az 95 dakika önce yayımlanır. Aynı şirkette aynı olay türü gün içinde tekrarlanmaz. İki ve üç yıldızlı takvim açıklamaları ve doğrulanmış istisnai olaylar bu sınırların dışındadır. AkisKontrol gönderim yapmadan ayarları ve sayaçları gösterir.
 
 Fiyatlar gecikmeli olabilir. Vadeli kontratlar spot yerine etiketlenmez. Kartlar yerel PNG çizicisiyle üretilir. PNG doğrulanamazsa gönderim engellenir.
 

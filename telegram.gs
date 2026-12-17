@@ -131,10 +131,11 @@ function clean(x){return String(x||'').replace(/<[^>]*>|&[a-z#0-9]+;/gi,' ').rep
 function pull(now,feeds=batch(now),aggregate=true){
   const health={}, failed={};
   const rows=[];
-  const sources=feeds.map(x=>x[1]).concat(aggregate?[BQ+'news/market?language=tr&country=TR&maxResults=30']:[]);
+  const old=read('HEALTH',{});
+  const sources=feeds.map(f=>old[f[0]]&&old[f[0]][2]%2===1&&!f[1].startsWith('https://news.google.com/')?indexed(domain(f)):f[1]).concat(aggregate?[BQ+'news/market?language=tr&country=TR&maxResults=30']:[]);
   const requests=sources.map(url=>({url,muteHttpExceptions:true,timeoutSeconds:6,followRedirects:false}));
   // Do not retry an entire failing batch sequentially.
-  const replies=fetchGroup(requests,Date.now()+12000);
+  const replies=fetchGroup(requests.slice(0,50),Date.now()+16000,0).concat(requests.length>50?fetchGroup(requests.slice(50),Date.now()+7500,0):[]);
   let valid=0;
   function add(name,title,desc,date,url){
     let t=Date.parse(date);title=clean(title);
@@ -156,14 +157,25 @@ function pull(now,feeds=batch(now),aggregate=true){
         const root=XmlService.parse(raw).getRootElement(),chan=root.getChild('channel')||root;
         if(!/^(rss|feed|RDF)$/.test(root.getName()))return;
         
-        health[feeds[i][0]]=chan.getChildren().filter(x=>/^(entry|item)$/.test(x.getName())).length;
+        const items=chan.getChildren().filter(x=>/^(entry|item)$/.test(x.getName()));
+        health[feeds[i][0]]=items.length;
         if(!health[feeds[i][0]])return;
-        delete failed[feeds[i][0]];
-        for(const item of chan.getChildren().filter(x=>/^(entry|item)$/.test(x.getName())).slice(0,40)){
+        let validItems=0;
+        for(const item of items.slice(0,40)){
           const f={};for(const el of item.getChildren())f[el.getName()]=el.getAttribute('href')?el.getAttribute('href').getValue():el.getText();
-          if(!sameSite(f.link,feeds[i][1]))continue;
-          add(feeds[i][0],f.title,f.description||f.summary,f.pubDate||f.published||f.date||f.updated,f.link||'')
+          const site=domain(feeds[i]),via=hostOf(sources[i])==='news.google.com';
+          if(via){
+            const src=item.getChild('source'),attr=src&&src.getAttribute('url');
+            if(!attr||!siteMatch(attr.getValue(),site)||!/^https:\/\/news\.google\.com\/rss\/articles\//.test(f.link))continue;
+            const suffix=' - '+src.getText();if(f.title&&f.title.endsWith(suffix))f.title=f.title.slice(0,-suffix.length)
+          }else if(!sameSite(f.link,feeds[i][1])&&!siteMatch(f.link,site))continue;
+          const date=f.pubDate||f.published||f.date||f.updated;
+          if(!f.title||!Number.isFinite(Date.parse(date)))continue;
+          validItems++;
+          add(feeds[i][0],f.title,via?'':f.description||f.summary,date,f.link||'')
         }
+        if(!validItems)return;
+        health[feeds[i][0]]=validItems;delete failed[feeds[i][0]];
       }valid++;
     }catch(_){}
   });
@@ -248,8 +260,64 @@ const FEEDS=[["Fed", "https://www.federalreserve.gov/feeds/press_all.xml"],
 ["NTV Dünya", "https://www.ntv.com.tr/dunya.rss"],
 ["Cointelegraph","https://cointelegraph.com/rss"],
 ["CNBC ABD","https://www.cnbc.com/id/15837362/device/rss/rss.html"],
-["Guardian Dünya", "https://www.theguardian.com/world/rss"]];
-
+["Guardian Dünya", "https://www.theguardian.com/world/rss"],
+["KAP",indexed('kap.org.tr'),"kap.org.tr"],
+["SPK",indexed('spk.gov.tr'),"spk.gov.tr"],
+["Borsa İstanbul",indexed('borsaistanbul.com'),"borsaistanbul.com"],
+["TÜİK",indexed('tuik.gov.tr'),"tuik.gov.tr"],
+["Hazine",indexed('hmb.gov.tr'),"hmb.gov.tr"],
+["BDDK",indexed('bddk.org.tr'),"bddk.org.tr"],
+["Ticaret Bakanlığı",indexed('ticaret.gov.tr'),"ticaret.gov.tr"],
+["TMSF",indexed('tmsf.org.tr'),"tmsf.org.tr"],
+["EPDK",indexed('epdk.gov.tr'),"epdk.gov.tr"],
+["Rekabet Kurumu",indexed('rekabet.gov.tr'),"rekabet.gov.tr"],
+["İSO",indexed('iso.org.tr'),"iso.org.tr"],
+["İTO",indexed('ito.org.tr'),"ito.org.tr"],
+["TİM",indexed('tim.org.tr'),"tim.org.tr"],
+["TOBB",indexed('tobb.org.tr'),"tobb.org.tr"],
+["TBB",indexed('tbb.org.tr'),"tbb.org.tr"],
+["Foreks",indexed('foreks.com'),"foreks.com"],
+["CNBC-e",indexed('cnbce.com'),"cnbce.com"],
+["Hürriyet",indexed('hurriyet.com.tr'),"hurriyet.com.tr"],
+["Bloomberg",indexed('bloomberg.com'),"bloomberg.com"],
+["Reuters",indexed('reuters.com'),"reuters.com"],
+["Borsa Gündem",indexed('borsagundem.com.tr'),"borsagundem.com.tr"],
+["Borsamatik",indexed('borsamatik.com.tr'),"borsamatik.com.tr"],
+["Halka Arz",indexed('halkarz.com'),"halkarz.com"],
+["Fintables",indexed('fintables.com'),"fintables.com"],
+["Rota Borsa","https://rotaborsa.com/feed/","rotaborsa.com"],
+["Para Analiz","https://www.paraanaliz.com/feed/","paraanaliz.com"],
+["Patronlar Dünyası",indexed('patronlardunyasi.com'),"patronlardunyasi.com"],
+["Ekonomist",indexed('ekonomist.com.tr'),"ekonomist.com.tr"],
+["Forbes TR",indexed('forbes.com.tr'),"forbes.com.tr"],
+["Gazete Oksijen",indexed('gazeteoksijen.com'),"gazeteoksijen.com"],
+["İş Yatırım",indexed('isyatirim.com.tr'),"isyatirim.com.tr"],
+["Para Medya","https://www.paramedya.com.tr/feed/","paramedya.com.tr"],
+["Mynet",indexed('mynet.com'),"mynet.com"],
+["Diken","https://www.diken.com.tr/kategori/ekonomi/feed/","diken.com.tr"],
+["T24","https://t24.com.tr/rss/haber/ekonomi","t24.com.tr"],
+["İhlas Haber Ajansı",indexed('iha.com.tr'),"iha.com.tr"],
+["Demirören Haber Ajansı",indexed('dha.com.tr'),"dha.com.tr"],
+["CNN Türk","https://www.cnnturk.com/feed/rss/ekonomi/news","cnnturk.com"],
+["Haber Global",indexed('haberglobal.com.tr'),"haberglobal.com.tr"],
+["Euronews",indexed('tr.euronews.com'),"tr.euronews.com"],
+["Resmî Gazete",indexed('resmigazete.gov.tr'),"resmigazete.gov.tr"],
+["Enerji Günlüğü",indexed('enerjigunlugu.net'),"enerjigunlugu.net"],
+["Doviz",indexed('doviz.com'),"doviz.com"],
+["IMF",indexed('imf.org'),"imf.org"],
+["Dünya Bankası",indexed('worldbank.org'),"worldbank.org"],
+["OECD",indexed('oecd.org'),"oecd.org"],
+["OPEC",indexed('opec.org'),"opec.org"],
+["IEA",indexed('iea.org'),"iea.org"],
+["ABD Hazine","https://home.treasury.gov/news/press-releases/feed","home.treasury.gov"],
+["MarketWatch","https://feeds.content.dowjones.io/public/rss/mw_topstories","marketwatch.com"],
+["Financial Times","https://www.ft.com/world?format=rss","ft.com"],
+["BBC","https://feeds.bbci.co.uk/news/business/rss.xml","bbc.co.uk"],
+["Yahoo Finance","https://finance.yahoo.com/news/rssindex","finance.yahoo.com"],
+["Fortune","https://fortune.com/feed/","fortune.com"],
+["OilPrice","https://oilprice.com/rss/main","oilprice.com"],
+["Kitco",indexed('kitco.com'),"kitco.com"],
+["The Block","https://www.theblock.co/rss.xml","theblock.co"]];
 const MIN=60000;
 function read(k,d){return JSON.parse(props().getProperty(k)||'null')||d}
 function save(k,v){props().setProperty(k,JSON.stringify(v))}
@@ -257,10 +325,50 @@ function sameSite(a,b){
   const host=u=>((/^https:\/\/([a-z0-9.-]+)\//i.exec(u)||[])[1]||'').replace(/^www\./,'');
   return !!host(a)&&(host(a)===host(b)||(host(b)==='apps.bea.gov'&&host(a)==='bea.gov'))
 }
-function batch(now){
-  const h=read('HEALTH',{}),core=['Fed kararları','BLS','ECB','TCMB','AA','TRT Haber','EIA','Fed konuşmaları','BoE','Borsatek','Midas','Ekonomim','Dünya Gazetesi','Bloomberg HT'];
-  const due=FEEDS.filter(([k])=>!h[k]||!h[k][2]||now-h[k][0]>=MIN*3*2**h[k][2]);
-  return due.filter(([k])=>core.includes(k)).concat(due.filter(([k])=>!core.includes(k)).sort(([a],[b])=>(h[a]||[0])[0]-(h[b]||[0])[0]).slice(0,7))
+const PRIORITY=['KAP','SPK','Borsa İstanbul','TCMB','TÜİK','Hazine','BDDK','AA','TRT Haber','Ekonomim','Bloomberg HT','Dünya Gazetesi','Midas','Borsatek','Foreks','CNBC-e','Rota Borsa','Borsa Gündem','Fed','BLS','ECB','EIA','BoE'];
+function hostOf(url){return ((/^https:\/\/([a-z0-9.-]+)(?:\/|$)/i.exec(url)||[])[1]||'').toLowerCase().replace(/^www\./,'')}
+function indexed(site){
+  const tr=/\.tr$|borsa|foreks|fintables|mynet|doviz|halka|enerji|paraanaliz|cnbce|patronlar|oksijen|t24|euronews/.test(site);
+  return 'https://news.google.com/rss/search?q='+encodeURIComponent('site:'+site+(site==='kap.org.tr'?'/tr/Bildirim/':'')+(/mynet|hurriyet|diken|t24|iha|dha|haberglobal|cnnturk|oksijen|euronews/.test(site)?' ekonomi':''))+(tr?'&hl=tr&gl=TR&ceid=TR:tr':'&hl=en-US&gl=US&ceid=US:en')
+}
+function domain(f){return f[2]||hostOf(f[1])}
+function siteMatch(url,site){const h=hostOf(url);return h===site||h.endsWith('.'+site)}
+function rankedFeeds(now,h){
+  const rank=f=>{
+    const [name]=f,[last,n,bad]=h[name]||[0,0,0],age=(now-last)/MIN;
+    const pos=PRIORITY.indexOf(name);
+    if(name==='KAP'||name==='SPK')return -200+pos;
+    if(bad&&age<Math.min(90,12*2**bad))return 200-age;
+    if(pos>=0)return -120+pos;
+    return (bad?30:0)-Math.min(90,age)+(n>0?-12:0)
+  };
+  return FEEDS.slice().sort((a,b)=>rank(a)-rank(b))
+}
+function uniqueFeeds(list,count,skip=[]){
+  const used=new Set(skip.map(domain));
+  return list.filter(f=>{if(used.has(domain(f)))return false;used.add(domain(f));return true}).slice(0,count)
+}
+function batch(now){return uniqueFeeds(rankedFeeds(now,read('HEALTH',{})),50)}
+function scanWithBackup(now,check=false){
+  const first=batch(now),p=props(),rows=pull(now,first),used=first.slice();
+  const broken=()=>{const h=read('HEALTH',{});return used.filter(([k])=>!h[k]||h[k][0]!==now||h[k][1]<1)};
+  for(let round=0;round<3;round++){
+    const need=50-used.length+broken().length;
+    if(need<=0||Date.now()-now>95000)break;
+    const extra=uniqueFeeds(rankedFeeds(now,read('HEALTH',{})),need,used);
+    if(!extra.length)break;
+    rows.push(...pull(now,extra,false));used.push(...extra)
+  }
+  const failed=broken().map(f=>f[0]),ok=used.length-failed.length;
+  p.setProperty('FEED_OK',String(ok));
+  const report={time:now,attempts:used.length,ok,failed,used:used.slice(50).map(f=>f[0]),items:rows.length};
+  save('BACKUP',report);
+  if(check)console.log(JSON.stringify(report));
+  return rows
+}
+function TaramaKontrol(){
+  const now=Date.now(),rows=scanWithBackup(now,true);
+  console.log(JSON.stringify({kaynak:new Set(FEEDS.map(domain)).size,endeks:XU100.length,uygun:rows.filter(x=>selectNews(x)).length,sure:Date.now()-now}))
 }
 const desks=[
  ['Merkez bankaları',/\b(fed|ecb|fomc|tcmb|boe|boj|merkez bankasi|para politikasi|politika faiz\w*|federal reserve)\b/,'Kararın etkisi, piyasanın önceden fiyatladığı faiz patikasından ne kadar ayrıldığına bağlı.','Karar metnindeki gelecek toplantı sinyalleri, ilk faiz tepkisini değiştirebilir.'],
@@ -269,7 +377,7 @@ const desks=[
  ['Döviz',/\b(dolar\w*|euro\w*|sterlin\w*|avro\w*|yen|dxy|eurusd|gbpusd|usdtry|usdjpy|doviz|kurda|tahvil)\b/,'Kur hareketinin kalıcılığı açısından iki ülkenin kısa vadeli faiz farkı izlenebilir.','Tahvil getirilerindeki değişim, para birimlerinin göreli getiri avantajını değiştirebilir.'],
  ['Enerji',/\b(opec|petrol\w*|brent|wti|hurmuz|crude oil|dogal gaz\w*)\b/,'Üretim ve sevkiyat rakamları, enerji arzındaki değişimin kalıcı olup olmadığını gösterebilir.','Stoklardaki değişimin talep mi yoksa arz kaynaklı mı olduğu fiyat tepkisini değiştirebilir.'],
  ['Kripto',/\b(bitcoin\w*|btc|kripto\w*|ethereum|ether|binance|stablecoin\w*|ethusd)\b/,'Spot hacim ve vadeli piyasalardaki açık pozisyonlar, hareketin kaynağını ayırt etmeye yardımcı olabilir.','Fon akışlarının spot piyasaya ne ölçüde yansıdığı, ilk hareketin devamı açısından önemli.'],
- ['Türkiye',/\b(turkiye|tuik|tcmb|simsek|karahan|erdogan|tbmm|chp|ak parti|hazine|ankara|bist|tl)\b/,'TL varlıklarındaki tepkinin kalıcılığı için yerel tahvil faizleri ve ülke risk primi birlikte izlenebilir.','Düzenlemenin uygulama tarihi ve kapsamı, şirketlerin maliyetlerine nasıl yansıyacağını belirleyebilir.'],
+ ['Türkiye',/\b(spk|bddk|turkiye|tuik|tcmb|simsek|karahan|erdogan|tbmm|chp|ak parti|hazine|ankara|bist|tl)\b/,'TL varlıklarındaki tepkinin kalıcılığı için yerel tahvil faizleri ve ülke risk primi birlikte izlenebilir.','Düzenlemenin uygulama tarihi ve kapsamı, şirketlerin maliyetlerine nasıl yansıyacağını belirleyebilir.'],
  ['Jeopolitik',/ateskes|yaptirim|savas|tarife|ambargo|ceasefire|sanction|ticaret gerilim|hurmuz|gumruk/,'Enerji sevkiyatı ve ticaret akışındaki değişimler, risk priminin ne kadar süreceğini belirleyebilir.','Taşıma ve sigorta maliyetlerindeki hareket, gelişmenin ticaret üzerindeki etkisini gösterebilir.'],
  ['Borsalar',/\b(borsa\w*|bist|nasdaq|dax|sp500|s p 500|dow jones|hisse\w*|endeks\w*)\b/,'İşlem hacmi ve harekete katılan hisse sayısı, endeks hareketinin ne kadar geniş tabanlı olduğunu gösterebilir.','Endeksin yönü ile sektörlerin performansı ayrışıyorsa birkaç büyük şirket ağırlık kazanmış olabilir.'],
  ['Acil gelişmeler',/\b(devre kesici|islemler durduruldu|iflas|hack\w*|siber saldiri|isleme kapatildi|acil toplanti|olaganustu toplanti|para cekim\w* durduruldu)\b/,'İlk fiyat hareketi düşük likiditeden etkilenebilir. İşlem hacmi ve alış satış farkı birlikte izlenebilir.','İşlemlerin yeniden başlama saati ve kısıtlamanın kapsamı, likidite üzerindeki etkiyi belirleyebilir.']
@@ -281,12 +389,13 @@ function routes(x){
   if(matches.includes(desks[9]))return [desks[9],...matches.filter(d=>d!==desks[9])];
   return matches
 }
+function localEconomy(t){return /\b(tuik|tcmb|turkiye|hazine|bddk|spk|borsa istanbul)\b/.test(t)&&/enflasyon|butce|rezerv|ihracat|ithalat|dis ticaret|sanayi uretim|cari (acik|denge)|aciga satis|kredili islem|devre kesici/.test(t)&&/acikla|artti|azaldi|geriledi|yukseldi|verdi|uzatti|yasakla|kaldirdi/.test(t)}
 function important(x){
   const t=fold(x.title);
   if(/bekleniyor|oncesi|ne zaman|aciklayacak|konusacak|olabilir|iddia|tahmin|tavsiye|analist|tahmini|hedef fiyat|tuy[o]|reklam|sponsor|garantili kazanc|firsat|listeledi|al sinyali|garanti(?! bbva| bankasi)|dogrulan|teyit|yapay zeka|editor notu|ekonomi okulu|canli izle|dolandirici link/.test(t)||/[<>@?]|https?:/i.test(x.title))return 0;
-  if(equity(t))return 2;
+  if(equity(t)||localEconomy(t))return 2;
   const d=desk(x);if(!d)return 0;
-  if(d[0]==='Türkiye'&&!/faiz|vergi|butce|ekonomi|ihracat|ticaret|ucret|enflasyon|tahvil|tcmb|bist|rezerv|yatirim|yaptirim|uretim|para politika/.test(t))return 0;
+  if(d[0]==='Türkiye'&&!localEconomy(t)&&!/faiz|vergi|butce|ekonomi|ihracat|ticaret|ucret|enflasyon|tahvil|tcmb|bist|rezerv|yatirim|yaptirim|uretim|para politika/.test(t))return 0;
   if(/devre kesici|islemler durduruldu|acil toplanti|ateskes|ambargo|hurmuz|yaptirim|opec|hack|saldiri|tarim disi|tufe|uretici fiyat|merkez bankasi.*faiz|fomc statement/.test(t))return 3;
   return macroScore(x)||(/etf|petrol|rezerv|vergi|tarife|karar|faiz|hack|tutanak/.test(t)?2:1)
 }
@@ -296,12 +405,13 @@ function similar(a,b){
   return m>=3&&a.filter(w=>b.includes(w)).length>=Math.max(3,m*.7)
 }
 function owner(x){
-  const host=x.url.split('/')[2].replace(/^www\./,'');
+  const feed=FEEDS.find(f=>f[0]===x.source);
+  const host=feed&&hostOf(x.url)==='news.google.com'?domain(feed):hostOf(x.url);
   return /^(aa\.com\.tr|trthaber\.com)$/.test(host)?'kamu':host
 }
 function verified(x,rows){
   const t=fold(x.title),nums=t.match(/\b\d+\b/g)||[];
-  if(['Fed kararları','Fed','Fed konuşmaları','BLS','ECB','TCMB','BoE','BEA','EIA','SEC','Eurostat','Destatis','BoC','Bank of Japan'].includes(x.source)&&FEEDS.some(([k,u])=>x.source===k&&sameSite(x.url,u)))return true;
+  if(['KAP','SPK','Borsa İstanbul','TÜİK','Hazine','BDDK','Fed kararları','Fed','Fed konuşmaları','BLS','ECB','TCMB','BoE','BEA','EIA','SEC','Eurostat','Destatis','BoC','Bank of Japan'].includes(x.source)&&FEEDS.some(([k,u])=>x.source===k&&hostOf(u)!=='news.google.com'&&sameSite(x.url,u)))return true;
   const polarity=s=>[ /artti|artir|yuksel|zam\b|onayla/.test(s),/dustu|azal|indir|gerile|reddet/.test(s),/degil|yalanla|iptal|bozul|olmadi/.test(s)].join();
   const stock=equity(t);
   const match=y=>{
@@ -340,6 +450,8 @@ function localRows(t){
   const direct=pairs.filter(([r])=>r.test(t)).map(p=>p.slice(1)).slice(0,2);
   if(direct.length)return direct;
   const conditions=[
+    [/spk.*(aciga satis|kredili islem)/,'BIST 100','İşlem kuralları değişirse likidite ve kısa vadeli oynaklık etkilenebilir. Kapsam ve yürürlük tarihi izlenmeli.'],
+    [/tuik|tcmb.*rezerv|hazine.*butce|turkiye.*(cari acik|dis ticaret|sanayi uretim)/,'USDTRY','Veri dış finansman ihtiyacını azaltırsa TL destek bulabilir. Beklentiden zayıf sonuç bu etkiyi sınırlayabilir.'],
     [/devre kesici|islemler durduruldu/,'BIST 100','İşlemler yeniden başladığında alıcılar zayıf kalırsa satış baskısı sürebilir. Artan alım hacmi toparlanmayı destekleyebilir.',/bist|borsa istanbul/],
     [/gram altin/,'Gram altın','Ons altındaki düşüşü dolar kurundaki yükseliş dengeleyebilir. İki fiyat aynı yönde hareket ederse gram altındaki değişim güçlenebilir.'],
     [/\b(altin|altinin|gold|xauusd)\b/,'XAUUSD','Reel getiriler yükselirse ons altın baskılanabilir. Güvenli liman talebindeki artış bu etkiyi sınırlayabilir.'],
@@ -575,8 +687,8 @@ function Yayin(){
     for(const e of events.filter(x=>eligible(x,now)&&!seen['e'+hash(x.id+'|'+x.time)])){
       const k=e.countryCode+Math.floor(Date.parse(e.time)/MIN);(groups[k]||(groups[k]=[])).push(e)
     }
-    const gap=Math.max(170000,Math.min(900000,Number(seen.SCAN_MS||0)*26));
-    const scan=now-Number(seen.LAST_SCAN||0)>=gap;
+    const gap=Math.max((c.open?10:18)*MIN,Math.min(20*MIN,Number(seen.SCAN_MS||0)*45));
+    const scan=now-Number(seen.LAST_SCAN||0)>=gap&&reserveScan(now);
     const update=now-Number(seen.PRICE_AT||0)>=(c.open||read('WATCH',[]).some(w=>now-w[0]<75*MIN)?275000:1200000)||Object.keys(groups).length>0||Object.keys(schedule).some(m=>c.m===+m);
     if(scan)p.setProperty('LAST_SCAN',String(now));
     const q=update?prices(now):{};
@@ -601,7 +713,7 @@ function Yayin(){
     p.setProperty('SCAN_MS',String(Date.now()-before));
     if(!Number(p.getProperty('FEED_OK')))alertAdmin('Bu turda haber akışlarına erişilemedi.');
     let pool=read('POOL',[]).filter(x=>now-x.date<=45*MIN);
-    pool=[...new Map(pool.concat(fresh).map(x=>[x.url,x])).values()].sort((a,b)=>selectNews(b)-selectNews(a)||b.date-a.date);
+    pool=[...new Map(pool.concat(fresh).map(x=>[x.url,x])).values()].sort((a,b)=>rankNews(b)-rankNews(a)||b.date-a.date);
     save('POOL',pool.filter(x=>x.url.length<220).slice(0,10).map(x=>({...x,text:''})));
     let topics=read('TOPICS',[]).filter(t=>now-t[0]<10800000);
     let translations=0;for(const x of pool){
@@ -630,13 +742,13 @@ function normalSlot(now){
   const c=clock(now);
   return c.open?'s'+c.day+'_normal_'+Math.floor((c.m-540)/120):null
 }
-function fetchGroup(req,until){
+function fetchGroup(req,until,retries=2){
   if(Date.now()>until)return req.map(()=>null);
   try{return UrlFetchApp.fetchAll(req)}
   catch(_){
-    if(req.length<=3)return req.map(()=>null);
+    if(!retries||req.length<=3)return req.map(()=>null);
     const split=Math.ceil(req.length/2);
-    return fetchGroup(req.slice(0,split),until).concat(fetchGroup(req.slice(split),until))
+    return fetchGroup(req.slice(0,split),until,retries-1).concat(fetchGroup(req.slice(split),until,retries-1))
   }
 }
 function isOwner(id){
@@ -657,7 +769,7 @@ function Nobet(){
     }
     try{healthReport(Date.now())}catch(_){console.warn('Kaynak raporu oluşturulamadı')}
     if(Date.now()-Number(p.getProperty('PULSE')||0)>12*MIN)alertAdmin('Yayın döngüsünden 12 dakikadır sinyal alınamıyor.');
-    if(Date.now()-Number(p.getProperty('LAST_SCAN')||0)>20*MIN)alertAdmin('Haber taraması 20 dakikadan uzun süredir gecikiyor.')
+    if(Date.now()-Number(p.getProperty('LAST_SCAN')||0)>20*MIN)alertAdmin('Haber taraması 26 dakikadan uzun süredir gecikiyor.')
   }finally{lock.releaseLock()}
 }
 function Saglik(){
@@ -703,18 +815,6 @@ function replacements(failed,used,h,now){
     if(result.length===4)break
   }
   return result.filter(Boolean)
-}
-function scanWithBackup(now){
-  const first=batch(now),rows=pull(now,first),h=read('HEALTH',{}),p=props();
-  const failed=first.filter(([k])=>h[k]&&h[k][1]<1).map(([k])=>k);
-  const backup=replacements(failed,first.map(f=>f[0]),h,now);
-  const ok=Number(p.getProperty('FEED_OK'));
-  if(backup.length){
-    rows.push(...pull(now,backup,false));
-    p.setProperty('FEED_OK',String(ok+Number(p.getProperty('FEED_OK'))))
-  }
-  save('BACKUP',{time:now,failed,used:backup.map(f=>f[0])});
-  return rows
 }
 function healthReport(now){
   const h=read('HEALTH',{}),names=FEEDS.map(f=>f[0]).filter(n=>h[n]);
@@ -1072,14 +1172,20 @@ const BIST_NAMES={
   ASTOR:'astor enerji',ENJSA:'enerjisa enerji',CCOLA:'coca cola icecek',ULKER:'ulker biskuvi',
   KOZAL:'koza altin',OYAKC:'oyak cimento',DOAS:'dogus otomotiv',TRALT:'turkiye altin isletmeleri'
 };
+// KAP Endeksler, BIST 100. Additional historical aliases are retained separately.
+const XU100='BINHO AGHOL AHGAZ AKBNK AKCNS AKFYE AKSA AKSEN ALARK ALBRK ALTNY ANSGR AEFES ANHYT ARCLK ASELS ASTOR AYGAZ BTCIM BERA BIMAS BRSAN BRYAT CCOLA CVKMD CWENE CANTE CIMSA DOHOL DOAS ECZYT EGEEN EGGUB ECILC EKGYO ENJSA ENERY ENKAI EREGL EUREN FENER FROTO GWIND GLYHO GUBRF GLRMK GRSEL SAHOL HEKTS ENTRA ISDMR ISMEN KRDMD KARSN KATMR TCKRC KCAER KCHOL KORDS LMKDC MAVI MGROS MPARK OBAMS ODAS OTKAR OYAKC PAHOL PGSUS PETKM RYSAS RGYAS SASA SNGYO SOKM TABGD TAVHL TKFEN TOASO TRGYO TRMET TRENJ TUKAS TCELL TUPRS TRALT THYAO GARAN HALKB ISCTR TSKB TURSG SISE VAKBN TTKOM TTRAK ULKER VESTL YKBNK ZOREN'.split(' ');
+Object.assign(BIST_NAMES,{
+BINHO:'1000 yatirimlar',AGHOL:'anadolu grubu holding',AHGAZ:'ahlatci dogal gaz',AKCNS:'akcansa',AKFYE:'akfen yenilenebilir',AKSA:'aksa akrilik',AKSEN:'aksa enerji',ALARK:'alarko holding',ALBRK:'albaraka turk',ALTNY:'altinay savunma',ANSGR:'anadolu sigorta',AEFES:'anadolu efes',ANHYT:'anadolu hayat',AYGAZ:'aygaz',BTCIM:'baticim',BERA:'bera holding',BRSAN:'borusan boru|borusan birlesik',BRYAT:'borusan yatirim',CVKMD:'cvk maden',CWENE:'cw enerji',CANTE:'can2 termik',CIMSA:'cimsa',DOHOL:'dogan holding',ECZYT:'eczacibasi yatirim',EGEEN:'ege endustri',EGGUB:'ege gubre',ECILC:'eczacibasi ilac',ENERY:'enerya',EUREN:'europen',FENER:'fenerbahce futbol',GWIND:'galata wind',GLYHO:'global yatirim holding',GUBRF:'gubretas|gubre fabrikalari',GLRMK:'gulermak',GRSEL:'gursel turizm',HEKTS:'hektas',ENTRA:'ic enterra',ISDMR:'isdemir|iskenderun demir',ISMEN:'is yatirim menkul',KRDMD:'kardemir d',KARSN:'karsan',KATMR:'katmerciler',TCKRC:'kirac galvaniz',KCAER:'kocaer celik',KORDS:'kordsa',LMKDC:'limak dogu anadolu',MAVI:'mavi giyim',MPARK:'mlp saglik',OBAMS:'oba makarna',ODAS:'odas elektrik',OTKAR:'otokar',PAHOL:'pasifik holding',RYSAS:'reysas tasimacilik',RGYAS:'ronesans gayrimenkul',SNGYO:'sinpas gyo',SOKM:'sok marketler',TABGD:'tab gida',TKFEN:'tekfen holding',TRGYO:'torunlar gyo',TRMET:'tr anadolu metal',TRENJ:'tr dogal enerji',TUKAS:'tukas',TSKB:'turkiye sinai kalkinma',TURSG:'turkiye sigorta',TTRAK:'turktraktor|turk traktor',VESTL:'vestel elektronik',ZOREN:'zorlu enerji'
+});
+
 const listed=Object.entries(BIST_NAMES).map(([k,v])=>[k,new RegExp('\\b('+k.toLowerCase()+'|'+v+')\\b')]);
 function issuer(t){
-  const matches=listed.filter(([,r])=>r.test(t));
+  const matches=listed.filter(([k,r])=>r.test(t)&&!(k==='AKSA'&&/aksa enerji/.test(t)));
   return matches.length===1?matches[0][0]:''
 }
 const eventsTR=[
  ['sonuçlar',/bilanco|net kar|net zarar|finansal sonuc|ceyre[kgi].*kar/,'Net kârın ne kadarının ana faaliyetlerden geldiği ve nakit akışı birlikte izlenmeli.','Faaliyet marjı beklentiyi aşarsa hisse destek bulabilir. Tek seferlik gelirler bu etkiyi sınırlayabilir.'],
- ['sözleşme',/sozlesme imzal|ihale.*(kazandi|aldi)|siparis aldi|yeni is iliskisi/,'Sözleşme tutarının yıllık ciroya oranı ve teslim takvimi, gelire katkının zamanını belirler.','Yeni iş kârlı teslim edilirse gelir beklentisi güçlenebilir. Maliyet artışları bu katkıyı azaltabilir.'],
+ ['sözleşme',/sozlesme(si)? imzal|yeni sozlesme|ihale.*(kazandi|aldi)|siparis aldi|yeni is iliskisi/,'Sözleşme tutarının yıllık ciroya oranı ve teslim takvimi, gelire katkının zamanını belirler.','Yeni iş kârlı teslim edilirse gelir beklentisi güçlenebilir. Maliyet artışları bu katkıyı azaltabilir.'],
  ['temettü',/temettu|kar payi dagit/,'Dağıtım tutarı kadar ödeme tarihi ve şirketin serbest nakit akışı da önem taşıyor.','Nakit dağıtımı yatırımcı ilgisini artırabilir. Hak kullanımındaki fiyat düzeltmesi ayrıca hesaba katılmalı.'],
  ['sermaye',/bedelli|bedelsiz|sermaye artiri/,'Artırımın türü ve fonun kullanım amacı, mevcut pay sahipleri açısından belirleyici.','Yeni kaynak verimli kullanılırsa değer yaratabilir. Pay sayısındaki artış tek başına şirket değerini artırmaz.'],
  ['geri alım',/pay geri alim|hisse geri alim|paylarini geri aldi/,'Programın büyüklüğü ve fiilen alınan payların işlem hacmine oranı izlenmeli.','Alımlar piyasa talebini destekleyebilir. Programın ilanı, tutarın tamamının kullanılacağı anlamına gelmez.'],
@@ -1088,13 +1194,18 @@ const eventsTR=[
 ];
 function equity(t){
   const k=issuer(t),r=eventsTR.find(e=>e[1].test(t));
-  if(!k||!r||/iddia|beklenti|soylenti|yalanla|iptal|imzalamadi|kazanamadi|dagitmayacak|hangi hiss|hedef fiyat|tavsiye|onerisi/.test(t))return null;
+  if(!k||!r||/imzalayacak|gorusme|planliyor|iddia|beklenti|soylenti|yalanla|iptal|imzalamadi|kazanamadi|dagitmayacak|hangi hiss|hedef fiyat|tavsiye|onerisi/.test(t))return null;
   return {k,type:r[0],body:r[2],row:[k,0,r[3]]}
+}
+function rankNews(x){
+  const n=selectNews(x);
+  return n===90&&(/^(KAP|SPK|Borsa İstanbul)$/.test(x.source)||/\b(kap|spk)\b/.test(fold(x.title)))?96:n
 }
 function selectNews(x){
   const t=fold(x.title),level=important(x);if(!level)return 0;
   if(/devre kesici.*(piyasa|endeks)|endekse bagli devre kesici|borsa istanbul.*islemler durduruldu|opec.*uretimi(ni)? (azaltti|artirdi|kisti)|ateskes.*(imzalandi|yururluge girdi)|hurmuz.*(kapandi|kapatildi)|acil faiz karari/.test(t))return 100;
   if(equity(t))return 90;
+  if(localEconomy(t))return 84;
   if(/tcmb/.test(t)&&/zorunlu karsilik/.test(t)&&/uzatti|indirdi|artirdi/.test(t))return 85;
   if(/(fed|tcmb|ecb|boe|merkez bankasi).*(faiz.*(indirdi|artirdi|sabit tuttu)|zorunlu karsilik.*(artirdi|indirdi|uzatti))/.test(t))return 85;
   if(level>=2&&/aciklandi|yururluge girdi|onaylandi|beklentiyi asti|beklentinin altinda|karar aldi|yaptirim uyguladi|net giris|net cikis|saldiriya ugradi/.test(t))return 60;
@@ -1103,9 +1214,9 @@ function selectNews(x){
 function policy(now,score,state,last){
   if(score===100)return true;
   const c=clock(now);
-  if(!score||!c.open||now-last<120*MIN||[600,1020].some(m=>c.m<=m&&m-c.m<120))return false;
+  if(!score||!c.open||now-last<95*MIN||[600,1020].some(m=>c.m<=m&&m-c.m<95))return false;
   const counts=state.day===c.day?state:{total:0,other:0};
-  return counts.total<3&&(score===90||counts.other<1)
+  return counts.total<6&&(score===90||counts.other<3)
 }
 function recordNews(a,now,p,marks){
   const score=selectNews({title:a.topic,text:''});
@@ -1126,5 +1237,12 @@ function recordNews(a,now,p,marks){
 }
 function AkisKontrol(){
   const p=props(),c=clock(Date.now()),r=read('NEWS_COUNT',{}),card=read('LAST_CARD',{});
-  console.log(JSON.stringify({aktif:p.getProperty('ACTIVE'),bulten:Object.keys(schedule),hisse:listed.length,son:card.title||'',bugun:r.day===c.day?r.total:0,puan:selectNews({title:'ASELSAN yeni sözleşme imzaladı',text:''}),sayac:ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction())}))
+  console.log(JSON.stringify({aktif:p.getProperty('ACTIVE'),bulten:Object.keys(schedule),hisse:listed.length,endeks:XU100.length,kaynak:new Set(FEEDS.map(domain)).size,sonTur:read('BACKUP',{}).ok,son:card.title||'',bugun:r.day===c.day?r.total:0,puan:selectNews({title:'ASELSAN yeni sözleşme imzaladı',text:''}),sayac:ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction())}))
+}
+
+// At most 112 automatic rounds in a rolling 24 hours. Called under Yayin's lock.
+function reserveScan(now){
+  const times=read('SCAN_TIMES',[]).filter(t=>t>now-86400000);
+  if(times.length>=112)return false;
+  times.push(now);save('SCAN_TIMES',times);return true
 }

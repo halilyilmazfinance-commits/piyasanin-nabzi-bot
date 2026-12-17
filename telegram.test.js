@@ -32,8 +32,8 @@ now=time('10:02');env.calendar=()=>[{...e,time:new Date(now).toISOString()}];env
 env.pull=()=>[];now=time('23:31');env.Yayin();assert.equal(out.length,2);
 console.log('Normal zaman dilimi, acil geçiş, tekrar ve gece tekrarı geçti.');
 const feeds=vm.runInContext('FEEDS',env);
-assert.equal(new Set(feeds.map(f=>f[1])).size,50);
-assert.equal(env.batch(now).length,21);
+assert.equal(new Set(feeds.map(f=>f[1])).size,107);
+assert.equal(env.batch(now).length,50);
 const story={title:'OPEC petrol üretimini azalttı',url:'https://www.aa.com.tr/a',source:'AA',date:now,text:''};
 assert(!env.verified(story,[story]));
 assert(env.verified(story,[story,{...story,source:'Dünya',url:'https://www.dunya.com/o'}]));
@@ -106,7 +106,7 @@ assert.deepEqual(Array.from(env.replacements(['BLS','CoinDesk'],['BEA'],{},now),
 const pulled=[];
 env.pull=(t,feeds,aggregate=true)=>{
   pulled.push([feeds.map(x=>x[0]),aggregate]);
-  env.save('HEALTH',{BLS:[t,-1,1]});p.setProperty('FEED_OK','1');return aggregate?[]:[oil]
+  env.save('HEALTH',{...env.read('HEALTH',{}),...Object.fromEntries(feeds.map(([n])=>[n,[t,n==='BLS'?-1:5,0]]))});p.setProperty('FEED_OK','1');return aggregate?[]:[oil]
 };
 env.save('HEALTH',{});
 assert.equal(env.scanWithBackup(now)[0],oil);assert.equal(pulled.length,2);assert(!pulled[1][1]);
@@ -118,7 +118,7 @@ const healthy=Object.fromEntries(feeds.map(([name])=>[name,[now,8,0]]));
 env.save('HEALTH',{...healthy,retired:[now,-1,1]});cache.REPORT_AT=String(now-7*3600000);
 env.healthReport(now);assert.equal(reports.length,0);
 env.save('HEALTH',{...healthy,BLS:[now,-1,1],retired:[now,-1,1]});env.healthReport(now);
-assert.equal(reports.length,1);assert(reports[0].includes('49/50'));assert(!reports[0].includes('retired'));
+assert.equal(reports.length,1);assert(reports[0].includes('106/107'));assert(!reports[0].includes('retired'));
 
 now=time('13:00')+86400000;
 const card=env.cardExample(now);
@@ -173,13 +173,27 @@ wrong[1].title='THY yeni sözleşme imzaladı';
 assert(!env.verified(wrong[0],wrong));
 assert(!env.policy(time('09:15'),90,{},0));
 assert(env.deliver(asels));
-assert(!env.policy(now+119*60000,90,env.read('NEWS_COUNT',{}),now));
+assert(!env.policy(now+94*60000,90,env.read('NEWS_COUNT',{}),now));
 now+=120*60000;
 assert(!env.deliver(company('ASELS yeni sözleşme imzaladı','newurl')));
 assert(env.deliver(company('Garanti BBVA net kâr açıkladı','profit')));
 now+=5*3600000;
 assert(env.deliver(company('Tüpraş temettü kararını açıkladı','dividend')));
-assert(!env.policy(now+121*60000,90,env.read('NEWS_COUNT',{}),now));
-assert(!env.policy(now,85,{day:env.clock(now).day,total:1,other:1},0));
+assert(!env.policy(now+121*60000,90,{day:env.clock(now).day,total:6,other:2},now));
+assert(!env.policy(now,85,{day:env.clock(now).day,total:3,other:3},0));
 assert(env.policy(now,100,env.read('NEWS_COUNT',{}),now));
 console.log('BIST şirket eşleştirmesi, PNG, yayın aralığı, günlük kota ve tekrar engeli geçti.');
+const xu=vm.runInContext('XU100',env);
+assert.equal(new Set(xu).size,100);
+for(const k of xu)assert.equal(env.issuer(k.toLowerCase()),k);
+assert.equal(new Set(feeds.map(env.domain)).size,100);
+assert.equal(new Set(env.batch(now).map(env.domain)).size,50);
+assert(env.batch(now).some(f=>f[0]==='KAP')&&env.batch(now).some(f=>f[0]==='SPK'));
+assert.equal(env.rankNews({title:'ASELSAN yeni sözleşme imzaladı KAP açıklaması',source:'AA'}),96);
+assert.equal(env.selectNews({title:'TÜİK sanayi üretimi verilerini açıkladı'}),84);
+assert(!env.verified({title:'ASELSAN yeni sözleşme imzaladı',source:'KAP',url:'https://news.google.com/rss/articles/test'},[]));
+assert(!env.siteMatch('https://spk.gov.tr.example.com/x','spk.gov.tr'));
+assert(env.policy(now,90,{day:env.clock(now).day,total:5,other:3},0));
+assert(!env.policy(now,90,{day:env.clock(now).day,total:6,other:3},0));
+assert.equal(env.read('BACKUP',{}).ok,50);
+console.log('100 yayıncı, 50 farklı alan adı, 100 endeks kodu ve kota doğrulandı.');
