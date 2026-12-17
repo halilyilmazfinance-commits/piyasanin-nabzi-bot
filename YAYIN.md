@@ -1,4 +1,4 @@
-# Piyasanın Nabzı • Telegram 2.8.1
+# Piyasanın Nabzı • Telegram 2.9
 
 Canlı yayıncı Apps Script Code.gs dosyasında telegram.gs, banners.gs ve artwork.gs dosyalarının birleşimidir. Üç dosya aynı projede ayrı olarak da kullanılabilir. GitHub Actions test çalıştırır. Python örnekleri ayrı prototiptir. Depodaki değişiklikler Drive’a otomatik geçmez.
 
@@ -38,3 +38,9 @@ Her grup gönderisi tek bir fotoğraf, açıklama, doğrudan kaynak adresi ve ka
 ## 2.8.1 • Sabah ve akşam bültenleri
 
 TSİ 10.00 ve 17.00 bültenlerinin ilk dört kutusu WTI vadeli (CL=F), XAUUSD ve XAGUSD spot ons fiyatları ile EURTRY için ayrılır. Yahoo Finance ve Gold API kullanılır. Spot metaller için kapanış farkı hesaplanmaz, kotasyon saati gösterilir. WTI vadeli için 25, diğer üç ürün için 10 dakikadan eski fiyatlar atlanır. Bir veri eksikse bülten saatinden beş dakika sonraki ilk fiyat turunda yeniden denenir. Erişilen diğer altı ürün için de yer vardır. SabahKontrol ve AksamKontrol gruba göndermeden canlı veri yaşını, açıklamayı ve PNG üretimini sınar.
+
+## 2.9 • Sabah takvimi ve enerji arzı
+
+10.00 bülteninde Biquote üzerinden TSİ gününe ait saati kesinleşmiş 2 ve 3 yıldızlı Türkiye, ABD, Euro Bölgesi, Almanya ve İngiltere verileri ve etkinlikleri gösterilir. Aynı saat, bölge ve veri adı tek satırda birleşir. Açıklama sınırı aşılırsa görselde liste ve metinde özet kullanılır. İlk 100 satırdan sonrası için takvim bağlantısına başvurulur. Veri açıklanınca anlık gönderim kuralı ayrıca işler. Akşam fiyat düzeni korunur.
+
+Her turda 50 farklı yayıncıya ek olarak AA, TRT Haber ve NTV dünya akışları kontrol edilir. Aynı yayıncının farklı akışları bağımsız teyit sayılmaz. Hürmüz, Aden, Basra, Umman, Kızıldeniz ve Babülmendep çevresinde tanker saldırıları ile petrol akışının kesilmesi veya yeniden başlaması özel olarak değerlendirilir. Açıkça UKMTO atfıyla başlayan ve doğrudan TRT Haber veya AA dünya sayfasından gelen tanker olayları tek kaynakla kabul edilebilir. Diğer olaylarda ayrı yayıncı karşılaştırması gerekir. Aynı bölgedeki aynı tür tanker olayı 90 dakika bastırılır. Fiyat etkileri olası senaryolardır.

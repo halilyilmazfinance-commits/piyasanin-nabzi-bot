@@ -67,10 +67,47 @@ function gemini(prompt,check=false){
     p.deleteProperty('AI_RETRY');return answer;
   }catch(_){p.setProperty('AI_RETRY',String(Date.now()+1800000));return null}
 }
+function eventLevel(e){
+  return ({high:3,medium:2,3:3,2:2})[e.importance]||0
+}
+function agenda(now,events){
+  const today=clock(now).day,byKey=new Map();
+  for(const e of events){
+    const ts=Date.parse(e.time),level=eventLevel(e);
+    if(![2,3].includes(level)||!AREAS[e.countryCode]||!Number.isFinite(ts)||clock(ts).day!==today||
+       e.timeMode!=='exact'||e.type==='holiday'||!e.name)continue;
+    const name=trName(clean(e.name)).replace(/\s+/g,' ').trim();
+    const key=e.countryCode+'|'+ts+'|'+fold(name);
+    if(!byKey.has(key)||level>byKey.get(key).level)
+      byKey.set(key,{ts,time:clock(ts).text,region:AREAS[e.countryCode],name,level})
+  }
+  return [...byKey.values()].sort((a,b)=>a.ts-b.ts||b.level-a.level||a.region.localeCompare(b.region,'tr'))
+}
+function withAgenda(a,now,events){
+  if(!a)return null;
+  const rows=agenda(now,events);
+  if(!rows.length)return a;
+  a.agenda=rows;
+  const lines=rows.map(e=>e.time+' '+e.region+' '+'⭐'.repeat(e.level)+' '+e.name);
+  const head='Ekonomik takvim • TSİ • '+rows.length+' gelişme';
+  const prior=a.body;
+  const concise=prior.split('\n\n')[0];
+  const note=rows.filter(e=>e.level===3);
+  const times=[...new Set(note.map(e=>e.time))];
+  for(const body of [prior,concise]){
+    a.body=body+'\n\n'+head+'\n'+lines.join('\n');
+    if(message(a).length<=1024)return a
+  }
+  a.body=concise+'\n\n'+head+' • Ayrıntılar görselde';
+  if(times.length&&message(a).length+times.join(', ').length<1000)a.body+='\n⭐⭐⭐ '+times.join(', ');
+  if(message(a).length>1024)a.body=prior;
+  return a
+}
+
 function calendar(){
   const a=request(BQ+'calendar?countries=US,DE,EU,TR,GB');
   if(!Array.isArray(a))throw Error('Takvim biçimi');
-  return a.filter(e=>Object.hasOwnProperty.call(AREAS,e.countryCode)&&['medium','high'].includes(e.importance)&&e.timeMode==='exact'&&e.type!=='holiday'&&e.id&&typeof e.name==='string'&&Number.isFinite(Date.parse(e.time)));
+  return a.map(e=>({...e,importance:({2:'medium',3:'high'})[eventLevel(e)]})).filter(e=>Object.hasOwnProperty.call(AREAS,e.countryCode)&&['medium','high'].includes(e.importance)&&e.timeMode==='exact'&&e.type!=='holiday'&&e.id&&typeof e.name==='string'&&Number.isFinite(Date.parse(e.time)));
 }
 function eligible(e,now){
   const stamp=Date.parse(e.time),age=now-stamp;
@@ -78,7 +115,7 @@ function eligible(e,now){
     &&['medium','high'].includes(e.importance)&&!!AREAS[e.countryCode]&&e.timeMode==='exact'&&e.type==='indicator';
 }
 function trName(s){
-  const pairs={'Average Earnings incl. Bonus (3Mo/Yr)':'İkramiyeler dâhil ortalama kazanç (3 aylık, yıllık değişim)','NY Fed Empire State Manufacturing Index':'New York Fed imalat endeksi','Ifo Business Climate':'Ifo iş iklimi endeksi','Ifo Current Business Situation':'Ifo mevcut durum endeksi','Ifo Business Expectations':'Ifo iş beklentileri','ZEW Economic Situation':'ZEW mevcut durum endeksi','US Oil Rig Count':'ABD petrol sondaj kulesi sayısı','Business Inventories':'İşletme stokları','Retail Inventories':'Perakende stokları','Import Price Index':'İthalat fiyat endeksi','Export Price Index':'İhracat fiyat endeksi','Core CPI':'Çekirdek TÜFE','CPI':'TÜFE','Core Inflation Rate':'Çekirdek enflasyon','Inflation Rate':'Enflasyon','Core PPI':'Çekirdek ÜFE','PPI':'ÜFE','Unemployment Rate':'İşsizlik oranı','Interest Rate Decision':'Faiz kararı','Employment Change':'İstihdam değişimi','Nonfarm Payrolls':'Tarım dışı istihdam','GDP Growth Rate':'GSYH büyümesi','Industrial Production':'Sanayi üretimi','Retail Sales':'Perakende satışlar','Consumer Confidence':'Tüketici güveni','Core Retail Sales':'Çekirdek perakende satışlar','Trade Balance':'Dış ticaret dengesi','Current Account':'Cari denge','Initial Jobless Claims':'İlk işsizlik maaşı başvuruları','Manufacturing PMI':'İmalat PMI','Services PMI':'Hizmet PMI','Composite PMI':'Bileşik PMI','EIA Crude Oil Stocks Change':'EIA ham petrol stok değişimi','ZEW Economic Sentiment Indicator':'ZEW ekonomik güven endeksi','Housing Starts':'Konut başlangıçları','Building Permits':'İnşaat izinleri','Consumer Price Index':'Tüketici fiyat endeksi','Business Confidence':'Reel sektör güveni','Michigan Consumer Sentiment':'Michigan tüketici güveni','Average Hourly Earnings':'Ortalama saatlik kazanç','Deposit Facility Rate Decision':'Mevduat faizi kararı'};
+  const pairs={'Bank Rate':'Politika faizi','ECB Press Conference':'ECB basın toplantısı','Monetary Policy Statement':'Para politikası açıklaması','BoE Interest Rate Decision':'BoE faiz kararı','ECB Interest Rate Decision':'ECB faiz kararı','Fed Interest Rate Decision':'Fed faiz kararı','BoE MPC Vote Hike':'BoE faiz artışı oyları','BoE MPC Vote Cut':'BoE faiz indirimi oyları','BoE MPC Vote Unchanged':'BoE sabit faiz oyları','Continuing Jobless Claims':'Devam eden işsizlik maaşı başvuruları','Philadelphia Fed Manufacturing Index':'Philadelphia Fed imalat endeksi','Philly Fed Manufacturing Index':'Philadelphia Fed imalat endeksi','Core PCE Price Index':'Çekirdek PCE fiyat endeksi','PCE Price Index':'PCE fiyat endeksi','Natural Gas Storage':'Doğal gaz stokları','Existing Home Sales':'İkinci el konut satışları','New Home Sales':'Yeni konut satışları','Durable Goods Orders':'Dayanıklı mal siparişleri','Current Account Balance':'Cari işlemler dengesi','Producer Price Index':'Üretici fiyat endeksi','HICP':'Uyumlaştırılmış TÜFE','Foreign Exchange Reserves':'Döviz rezervleri','Average Earnings incl. Bonus (3Mo/Yr)':'İkramiyeler dâhil ortalama kazanç (3 aylık, yıllık değişim)','NY Fed Empire State Manufacturing Index':'New York Fed imalat endeksi','Ifo Business Climate':'Ifo iş iklimi endeksi','Ifo Current Business Situation':'Ifo mevcut durum endeksi','Ifo Business Expectations':'Ifo iş beklentileri','ZEW Economic Situation':'ZEW mevcut durum endeksi','US Oil Rig Count':'ABD petrol sondaj kulesi sayısı','Business Inventories':'İşletme stokları','Retail Inventories':'Perakende stokları','Import Price Index':'İthalat fiyat endeksi','Export Price Index':'İhracat fiyat endeksi','Core CPI':'Çekirdek TÜFE','CPI':'TÜFE','Core Inflation Rate':'Çekirdek enflasyon','Inflation Rate':'Enflasyon','Core PPI':'Çekirdek ÜFE','PPI':'ÜFE','Unemployment Rate':'İşsizlik oranı','Interest Rate Decision':'Faiz kararı','Employment Change':'İstihdam değişimi','Nonfarm Payrolls':'Tarım dışı istihdam','GDP Growth Rate':'GSYH büyümesi','Industrial Production':'Sanayi üretimi','Retail Sales':'Perakende satışlar','Consumer Confidence':'Tüketici güveni','Core Retail Sales':'Çekirdek perakende satışlar','Trade Balance':'Dış ticaret dengesi','Current Account':'Cari denge','Initial Jobless Claims':'İlk işsizlik maaşı başvuruları','Manufacturing PMI':'İmalat PMI','Services PMI':'Hizmet PMI','Composite PMI':'Bileşik PMI','EIA Crude Oil Stocks Change':'EIA ham petrol stok değişimi','ZEW Economic Sentiment Indicator':'ZEW ekonomik güven endeksi','Housing Starts':'Konut başlangıçları','Building Permits':'İnşaat izinleri','Consumer Price Index':'Tüketici fiyat endeksi','Business Confidence':'Reel sektör güveni','Michigan Consumer Sentiment':'Michigan tüketici güveni','Average Hourly Earnings':'Ortalama saatlik kazanç','Deposit Facility Rate Decision':'Mevduat faizi kararı'};
   for(const k of Object.keys(pairs).sort((a,b)=>b.length-a.length))s=s.replace(k,pairs[k]);
   return s.replace(/\b(yoy|y\/y)\b/ig,'(yıllık)').replace(/\b(mom|m\/m)\b/ig,'(aylık)').replace(/\b(qoq|q\/q)\b/ig,'(çeyreklik)').replace(/ Flash$/,' • öncü');
 }
@@ -341,7 +378,7 @@ function sameSite(a,b){
   const host=u=>((/^https:\/\/([a-z0-9.-]+)\//i.exec(u)||[])[1]||'').replace(/^www\./,'');
   return !!host(a)&&(host(a)===host(b)||(host(b)==='apps.bea.gov'&&host(a)==='bea.gov'))
 }
-const PRIORITY=['KAP','SPK','Borsa İstanbul','TCMB','TÜİK','Hazine','BDDK','AA','TRT Haber','Ekonomim','Bloomberg HT','Dünya Gazetesi','Midas','Borsatek','Foreks','CNBC-e','Rota Borsa','Borsa Gündem','Fed','BLS','ECB','EIA','BoE'];
+const PRIORITY=['KAP','SPK','Borsa İstanbul','TCMB','TÜİK','Hazine','BDDK','AA','TRT Haber','Ekonomim','Bloomberg HT','Dünya Gazetesi','Midas','Borsatek','Foreks','CNBC-e','Rota Borsa','Borsa Gündem','Reuters','NTV Ekonomi','OilPrice','Fed','BLS','ECB','EIA','BoE'];
 function hostOf(url){return ((/^https:\/\/([a-z0-9.-]+)(?:\/|$)/i.exec(url)||[])[1]||'').toLowerCase().replace(/^www\./,'')}
 function indexed(site){
   const tr=/\.tr$|borsa|foreks|fintables|mynet|doviz|halka|enerji|paraanaliz|cnbce|patronlar|oksijen|t24|euronews/.test(site);
@@ -375,11 +412,13 @@ function scanWithBackup(now,check=false){
     if(!extra.length)break;
     rows.push(...pull(now,extra,false));used.push(...extra)
   }
+  const world=FEEDS.filter(f=>['TRT Dünya','AA Dünya','NTV Dünya'].includes(f[0])&&!used.includes(f));
+  if(world.length)rows.push(...pull(now,world,false));
   const failed=broken().map(f=>f[0]),ok=used.length-failed.length;
   p.setProperty('FEED_OK',String(ok));
-  const report={time:now,attempts:used.length,ok,failed,used:used.slice(50).map(f=>f[0]),items:rows.length};
+  const report={time:now,world:world.map(f=>f[0]),attempts:used.length,ok,failed,used:used.slice(50).map(f=>f[0]),items:rows.length};
   save('BACKUP',report);
-  if(check)console.log(JSON.stringify(report));
+  if(check)console.log(JSON.stringify({...report,dunya:FEEDS.filter(f=>['TRT Dünya','AA Dünya','NTV Dünya'].includes(f[0])).map(f=>[f[0],read('HEALTH',{})[f[0]][1]])}));
   return rows
 }
 function TaramaKontrol(){
@@ -406,9 +445,42 @@ function routes(x){
   return matches
 }
 function localEconomy(t){return /\b(tuik|tcmb|turkiye|hazine|bddk|spk|borsa istanbul)\b/.test(t)&&/enflasyon|butce|rezerv|ihracat|ithalat|dis ticaret|sanayi uretim|cari (acik|denge)|aciga satis|kredili islem|devre kesici/.test(t)&&/acikla|artti|azaldi|geriledi|yukseldi|verdi|uzatti|yasakla|kaldirdi/.test(t)}
+function oilEvent(t){
+  if(!t||/iddia|yalanla|tatbikat|olasi |tehdi[td]|olabilir|bekleniyor|planliyor|dogrulanmadi|gercek disi|asilsiz|reddetti|yasanmadi|ugramadi|vurulmadi|acilmadi|kesilmedi|durdurulmadi|kapanmadi|etkilenmedi|saldiri yok|engellendi|onlendi|saldiri girisimi|denied|drill|rumou?r|reportedly|could |might |not hit|no damage|unconfirmed/.test(t))return null;
+  const place=[
+    ['hurmuz',/hurmuz|hormuz/],['aden',/aden korfezi|gulf of aden/],
+    ['basra',/basra|persian gulf/],['kizildeniz',/kizil ?deniz|red sea/],
+    ['mendep',/babulmendep|bab el mandeb|bab al mandab/],['umman',/umman korfezi|gulf of oman/]
+  ].find(x=>x[1].test(t));
+  const tanker=/\btanker|petrol gemi|oil vessel/.test(t);
+  const route=place&&/bogaz|gecis|sevkiyat|strait|shipping|transit/.test(t);
+  const facility=/petrol (boru hatti|sahasi|terminali|ihracati|sevkiyati|uretimi)|ham petrol akisi|oil (pipeline|terminal|exports|shipments|field)/.test(t);
+  const restart=/yeniden (basla|acil)|normale dondu|abluka kaldirildi|reopen|resumed|restored/.test(t);
+  const stop=/durduruldu|kesildi|kapandi|kapatildi|akis durdu|gecisler durdu|sevkiyat durdu|halted|suspended|shut down|strait.*closed/.test(t);
+  const attack=/vuruldu|saldiriya ugrad|saldiri duzenlendi|hedef alindi|tankerl?e?re? saldiri|tankere saldiri|tanker saldirisi|tankerin bat|tanker batti|saldiri sonucu|el konuldu|ele gecirildi|was hit|tanker hit|struck|attacked|seized|sank/.test(t);
+  if(!((route||facility)&&(restart||stop)||tanker&&attack&&(place||/petrol|crude|ukmto/.test(t))||facility&&attack))return null;
+  if(restart&&attack)return null;
+  const mode=restart?'restart':stop?'stop':'attack';
+  return {place:place?place[0]:'',mode,tanker,facility,dir:restart?-1:1}
+}
+function oilMatch(x,y){
+  const a=oilEvent(fold(x.title)),b=oilEvent(fold(y.title));
+  if(!a||!b||a.mode!==b.mode||a.tanker!==b.tanker||a.facility!==b.facility)return false;
+  if(a.place&&b.place)return a.place===b.place;
+  return similar(words(x.title),words(y.title))
+}
+function oilRows(event){
+  const up=event.dir>0;
+  return [
+    ['Brent',event.dir,up?'Sevkiyat gecikir veya sigorta maliyeti artarsa Brent’te risk primi yükselebilir. Akış sürerse etki sınırlı kalabilir.':'Sevkiyat normale dönerse arz riski azalabilir ve Brent üzerindeki risk primi gerileyebilir.'],
+    ['WTI',event.dir,up?'Alıcılar alternatif ham petrole yönelirse ABD ihracat talebi WTI’ı destekleyebilir. Yüksek stoklar etkiyi sınırlayabilir.':'Alternatif tedarik ihtiyacı azalırsa ABD ham petrolüne talep zayıflayabilir. Düşük stoklar düşüşü sınırlayabilir.']
+  ]
+}
+
 function important(x){
   const t=fold(x.title);
   if(/bekleniyor|oncesi|ne zaman|aciklayacak|konusacak|olabilir|iddia|tahmin|tavsiye|analist|tahmini|hedef fiyat|tuy[o]|reklam|sponsor|garantili kazanc|firsat|listeledi|al sinyali|garanti(?! bbva| bankasi)|dogrulan|teyit|yapay zeka|editor notu|ekonomi okulu|canli izle|dolandirici link/.test(t)||/[<>@?]|https?:/i.test(x.title))return 0;
+  if(oilEvent(t))return 3;
   if(equity(t)||localEconomy(t))return 2;
   const d=desk(x);if(!d)return 0;
   if(d[0]==='Türkiye'&&!localEconomy(t)&&!/faiz|vergi|butce|ekonomi|ihracat|ticaret|ucret|enflasyon|tahvil|tcmb|bist|rezerv|yatirim|yaptirim|uretim|para politika/.test(t))return 0;
@@ -428,6 +500,16 @@ function owner(x){
 function verified(x,rows){
   const t=fold(x.title),nums=t.match(/\b\d+\b/g)||[];
   if(['KAP','SPK','Borsa İstanbul','TÜİK','Hazine','BDDK','Fed kararları','Fed','Fed konuşmaları','BLS','ECB','TCMB','BoE','BEA','EIA','SEC','Eurostat','Destatis','BoC','Bank of Japan'].includes(x.source)&&FEEDS.some(([k,u])=>x.source===k&&hostOf(u)!=='news.google.com'&&sameSite(x.url,u)))return true;
+  const supply=oilEvent(t);
+  if(supply){
+    const attributed=supply.tanker&&supply.place&&/^ukmto\b/.test(t)&&
+      /^(TRT Dünya|TRT Haber|AA Dünya|AA)$/.test(x.source)&&
+      FEEDS.some(([name,url])=>name===x.source&&sameSite(x.url,url))&&
+      /\/(haber|tr)\/dunya\//.test(x.url);
+    if(attributed)return true;
+    return rows.some(y=>y!==x&&owner(x)!==owner(y)&&x.source!==y.source&&important(y)&&
+      oilMatch(x,y)&&nums.join()===((fold(y.title).match(/\b\d+\b/g))||[]).join())
+  }
   const polarity=s=>[ /artti|artir|yuksel|zam\b|onayla/.test(s),/dustu|azal|indir|gerile|reddet/.test(s),/degil|yalanla|iptal|bozul|olmadi/.test(s)].join();
   const stock=equity(t);
   const match=y=>{
@@ -441,6 +523,7 @@ function verified(x,rows){
   return rows.some(y=>y!==x&&owner(x)!==owner(y)&&x.source!==y.source&&important(y)&&match(y)&&polarity(t)===polarity(fold(y.title))&&nums.join()===((fold(y.title).match(/\b\d+\b/g))||[]).join())
 }
 function localRows(t){
+  const supply=oilEvent(t);if(supply)return oilRows(supply);
   const stock=equity(t);if(stock)return [stock.row];
   const pairs=[
     [/^(?=.*tcmb)(?=.*zorunlu karsilik)(?=.*(kmh|kredi))(?=.*uzat)/,'XBANK',0,'BIST Banka Endeksi’nde etki bankaya göre değişebilir. Sınırı aşan bankaların fonlama maliyeti artabilir.'],
@@ -501,8 +584,9 @@ function opposite(t,u){
 }
 function impactCheck(a,x){
   const t=fold(x.title),expected=localRows(t);
+  const oil=oilEvent(t);
   const support={XBANK:/tcmb/,Brent:/opec/,WTI:/opec/,BTCUSD:/bitcoin/,USDTRY:/tcmb/,EURUSD:/ecb/,DXY:/fed|abd.*tufe/,XAUUSD:/abd.*(tahvil|tufe)/};
-  if(a.rows.some(([k,d])=>(d!==0&&(!support[k]||!support[k].test(t)))||![1,-1,0].includes(d)))return false;
+  if(a.rows.some(([k,d])=>(d!==0&&!(oil&&['Brent','WTI'].includes(k))&&(!support[k]||!support[k].test(t)))||![1,-1,0].includes(d)))return false;
   if(new Set(a.rows.map(r=>r[0])).size!==a.rows.length)return false;
   return a.rows.length===expected.length&&a.rows.every(([k,d,r],i)=>k===expected[i][0]&&d===expected[i][1]&&r===expected[i][2]&&/bilir/.test(r))
 }
@@ -531,6 +615,14 @@ function localDraft(x,d,stars,alternate){
 }
 function article(x,stars,local=false,pool=[x],now=Date.now(),draft=localDraft){
   if(!stars||!evidence(x,pool,now))return null;
+  const supply=oilEvent(fold(x.title));
+  if(supply){
+    const a=localDraft(x,desks[4],3,false);if(!a)return null;
+    a.body=supply.dir<0?'Sevkiyatın kalıcı biçimde toparlanması, alternatif rotalara duyulan ihtiyacı azaltabilir.':
+      supply.mode==='attack'?'Olayın fiyatlara etkisi, taşıma maliyetlerine ve sevkiyatta aksama olup olmadığına bağlı.':'Kesintinin süresi ve alternatif taşıma kapasitesi, piyasaya ulaşan petrol miktarını belirleyecek.';
+    a.reviewedAt=x.date;a.keys.push('n'+hash(x.url.split('?')[0]));
+    return impactCheck(a,x)&&copyCheck(a,x)?a:null
+  }
   const stock=equity(fold(x.title));
   if(stock){
     const a=localDraft(x,desks[8],stars,false);if(!a)return null;
@@ -620,7 +712,7 @@ function deliver(a,quotes={}){
     try{q.photo=renderBulletin(a,quotes)}catch(_){alertAdmin('Görsel üretilemedi. Eksik paylaşım engellendi.');return false}
     if(!q.photo)return false;
     q.caption=txt;
-    q.reply_markup=JSON.stringify({inline_keyboard:[[{text:a.keys[0][0]==='n'?'Haberin tamamını oku':'Veri kaynağını aç',url:a.link}]]});
+    q.reply_markup=JSON.stringify({inline_keyboard:[[{text:a.keys[0][0]==='n'?'Haberin tamamını oku':'Veri kaynağını aç',url:a.link}],...(a.agenda?[[{text:'Ekonomik takvimi aç',url:CALENDAR_URL}]]:[])]});
   }
   if(p.getProperty('ACTIVE')!=='yes')return false;
   const marks={};for(const key of a.keys)marks[key]=String(now);
@@ -712,12 +804,14 @@ function edition(now,events,q){
   if(!slot||props().getProperty('s'+c.day+'_'+slot))return;
   q=bulletinQuotes(now,q);
   if(c.m-Number(slot)<5&&BULLETIN_KEYS.some(k=>!q[k]))return;
-  const a=makeEdition(now,slot,q);if(a)deliver(a,q)
+  let a=makeEdition(now,slot,q);if(slot==='600')a=withAgenda(a,now,events);if(a)deliver(a,q)
 }
 function SabahKontrol(){editionCheck('600')}
 function AksamKontrol(){editionCheck('1020')}
 function editionCheck(slot){
-  const now=Date.now(),q=bulletinQuotes(now,prices(now)),a=makeEdition(now,slot,q);
+  const now=Date.now(),q=bulletinQuotes(now,prices(now)),card=makeEdition(now,slot,q);
+  const a=slot==='600'?withAgenda(card,now,calendar()):card;
+  if(a&&a.agenda)console.log(JSON.stringify(a.agenda.map(e=>[e.time,e.region,e.level,e.name])));
   console.log(JSON.stringify({bulten:schedule[slot],urun:BULLETIN_KEYS.map(k=>[k,q[k]?Math.floor((now-q[k].t)/MIN):null]),sayi:Object.keys(q).length,metin:a&&message(a).length,hazir:!!a&&publicReady(a),png:a&&renderBulletin(a,q).getBytes().length,aktif:props().getProperty('ACTIVE')}))
 }
 function pollReview(now){
@@ -772,11 +866,14 @@ function Yayin(){
       pollReview(now)
     }
     if(!scan)return;
-    const before=Date.now();const fresh=scanWithBackup(now).filter(x=>important(x)&&now-x.date<=45*MIN);
+    const before=Date.now(),all=scanWithBackup(now);
+    const fresh=all.filter(x=>important(x)&&now-x.date<=45*MIN);
     p.setProperty('SCAN_MS',String(Date.now()-before));
     if(!Number(p.getProperty('FEED_OK')))alertAdmin('Bu turda haber akışlarına erişilemedi.');
     let pool=read('POOL',[]).filter(x=>now-x.date<=45*MIN);
     pool=[...new Map(pool.concat(fresh).map(x=>[x.url,x])).values()].sort((a,b)=>rankNews(b)-rankNews(a)||b.date-a.date);
+    const denials=all.filter(x=>/yalanla|asilsiz|gercek disi|dogru degil|vurulmadi|saldiri yok|tatbikat/.test(fold(x.title))&&now-x.date<=45*MIN);
+    if(denials.length)pool=pool.filter(x=>!oilEvent(fold(x.title))||!denials.some(y=>similar(words(x.title),words(y.title))||oilEvent(fold(x.title)).place==='hurmuz'&&/hurmuz/.test(fold(y.title))&&/tanker/.test(fold(y.title))));
     save('POOL',pool.filter(x=>x.url.length<220).slice(0,10).map(x=>({...x,text:''})));
     let topics=read('TOPICS',[]).filter(t=>now-t[0]<10800000);
     let translations=0;for(const x of pool){
@@ -985,7 +1082,7 @@ function artTheme(a){
   if(issuer(s))return 7;
   if(/tcmb|xbank|usdtry|turkiye|\bkmh\b/.test(s))return 0;
   if(/bitcoin|btcusd|\bbtc\b/.test(s))return 3;
-  if(/petrol|brent|wti|opec|crude oil/.test(s))return 4;
+  if(/petrol|brent|wti|opec|crude oil|hurmuz|tanker/.test(s))return 4;
   if(/\bfed\b|fomc|federal funds/.test(s))return 1;
   if(/altin|gumus|xauusd|xagusd/.test(s))return 2;
   if(/bist|nasdaq|borsa|hisse/.test(s))return 7;
@@ -998,7 +1095,8 @@ function artPixels(theme){
   return v
 }
 function renderBulletin(a,q){
-  const data=packet(a,q),{map,b}=face(),w=864,h=1080,stride=w+1,pix=new Uint8Array(stride*h);
+  const plan=(a.agenda||[]).slice(0,100),rh=plan.length>20?32:40;
+  const data=packet(a,q),{map,b}=face(),w=864,h=plan.length?1140+plan.length*rh+(plan.length<a.agenda.length?40:0):1080,stride=w+1,pix=new Uint8Array(stride*h);
   const colors=['061223','15334c','0b2137','32526b','ffcb6a','f3f8ff','acc8df','55e4b8','ff8a84'];
   const palette=colors.flatMap(c=>c.match(/../g).map(x=>parseInt(x,16))),mix={};
   for(const fg of [4,5,6,7,8])for(const bg of [0,1,2,3])for(let n=1;n<3;n++){
@@ -1210,6 +1308,21 @@ function renderBulletin(a,q){
   }
   glow(30,1014,804);label(data.source,37,1034,19,6,650);
   rect(727,1043,70,2,4);line(793,1035,802,1044,4,2);line(793,1053,802,1044,4,2);
+  if(plan.length){
+    section('EKONOMİK TAKVİM  /  TSİ',1085);
+    rect(705,1081,132,33,0);label('Biquote',720,1085,18,6,110);
+    const fit=(s,max)=>{if(width(s,14)<=max)return s;let x=s.slice(0,95);while(width(x+'…',14)>max)x=x.slice(0,-1);return x+'…'};
+    plan.forEach((ev,i)=>{
+      const y=1123+i*rh,col=ev.level===3?4:6;
+      panel(28,y,808,rh-3,i%2?1:2,6);
+      rect(31,y+5,4,rh-13,col);
+      const top=y+Math.floor((rh-25)/2);
+      label(ev.time,45,top,20,5,71);label(ev.region,125,top,19,6,145);
+      label('★'.repeat(ev.level),276,top,20,col,78);
+      label(fit(ev.name,460),362,top,20,5,460)
+    });
+    if(plan.length<a.agenda.length)label('Tüm program için ekonomik takvim düğmesine dokunun.',38,h-31,17,4,790)
+  }
   const blob=png8(pix,w,h,palette);
   if(blob.getBytes().length<4500)throw Error('eksik görsel');
   return blob
@@ -1275,6 +1388,8 @@ function rankNews(x){
 }
 function selectNews(x){
   const t=fold(x.title),level=important(x);if(!level)return 0;
+  if(oilEvent(t))return 100;
+  if(/tanker|hurmuz|hormuz|kizil ?deniz/.test(t))return 0;
   if(/devre kesici.*(piyasa|endeks)|endekse bagli devre kesici|borsa istanbul.*islemler durduruldu|opec.*uretimi(ni)? (azaltti|artirdi|kisti)|ateskes.*(imzalandi|yururluge girdi)|hurmuz.*(kapandi|kapatildi)|acil faiz karari/.test(t))return 100;
   if(equity(t))return 90;
   if(localEconomy(t))return 84;
@@ -1298,6 +1413,12 @@ function recordNews(a,now,p,marks){
   if(score!==100){
     state.total++;if(score!==90)state.other++;
     marks.NEWS_COUNT=JSON.stringify(state)
+  }
+  const supply=oilEvent(fold(a.topic));
+  if(supply&&supply.place){
+    const key='n'+hash('supply|'+supply.place+'|'+supply.mode+'|'+supply.tanker);
+    if(now-Number(p.getProperty(key)||0)<90*MIN)return false;
+    marks[key]=String(now)
   }
   const stock=equity(fold(a.topic));
   if(stock){
