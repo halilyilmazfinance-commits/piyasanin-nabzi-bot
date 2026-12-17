@@ -34,3 +34,7 @@ Tarama hatalarında aynı turda en fazla dört alternatif akış denenir. Kaynak
 Her grup gönderisi tek bir fotoğraf, açıklama, doğrudan kaynak adresi ve kaynak düğmesi gerektirir. Haberlerde makale adresi, ekonomik verilerde takvim, fiyat hareketlerinde ilgili ürün sayfası kullanılır. Yön ve gerekçe bulunmazsa taslak yayımlanmaz. Çift yönlü senaryolar ↔ ile gösterilir. LAST_CARD son başarılı fotoğrafın Telegram mesaj numarasını ve kaynağını saklar. GorselKontrol geçmiş TCMB örneğini Telegram’a göndermeden üretir.
 
 2.5 sürümünde sabah ve akşam bültenleri, radar, takvim ve haberlerin ayrı düzenleri vardır. Günlük değişim önceki kapanışa göredir. Mini grafik yalnız fiyat serisi varsa çizilir. Arşivdeki saat ve fiyat bilgileri korunur. 
+
+## 2.8 • Sabah bülteni
+
+TSİ 10.00 bülteninin ilk dört kutusu WTI vadeli (CL=F), XAUUSD ve XAGUSD spot ons fiyatları ile EURTRY için ayrılır. Yahoo Finance ve Gold API kullanılır. Spot metaller için kapanış farkı hesaplanmaz, kotasyon saati gösterilir. WTI vadeli için 25, diğer üç ürün için 10 dakikadan eski fiyatlar atlanır. Bir veri eksikse 10.05 sonrasındaki ilk fiyat turunda yeniden denenir. Erişilen diğer altı ürün için de yer vardır. SabahKontrol gruba göndermeden canlı veri yaşını, açıklamayı ve PNG üretimini sınar. Akşam sıralaması değişmez.

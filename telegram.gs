@@ -569,11 +569,11 @@ function article(x,stars,local=false,pool=[x],now=Date.now(),draft=localDraft){
   const b=localDraft(x,editors[0],stars,true);
   return b?admit({...b,body:sentence,section:'Kaynak özeti'}):null
 }
-const symbols={THYAO:'THYAO.IS',ASELS:'ASELS.IS',TUPRS:'TUPRS.IS',AKBNK:'AKBNK.IS',BTCUSD:'BTC-USD',ETHUSD:'ETH-USD',EURUSD:'EURUSD=X',GBPUSD:'GBPUSD=X',USDTRY:'TRY=X',DXY:'DX-Y.NYB','Altın vadeli':'GC=F','Gümüş vadeli':'SI=F','WTI vadeli':'CL=F','Brent vadeli':'BZ=F'};
+const symbols={EURTRY:'EURTRY=X',THYAO:'THYAO.IS',ASELS:'ASELS.IS',TUPRS:'TUPRS.IS',AKBNK:'AKBNK.IS',BTCUSD:'BTC-USD',ETHUSD:'ETH-USD',EURUSD:'EURUSD=X',GBPUSD:'GBPUSD=X',USDTRY:'TRY=X',DXY:'DX-Y.NYB','Altın vadeli':'GC=F','Gümüş vadeli':'SI=F','WTI vadeli':'CL=F','Brent vadeli':'BZ=F'};
 const proxy={XAUUSD:'Altın vadeli',XAGUSD:'Gümüş vadeli',WTI:'WTI vadeli',Brent:'Brent vadeli'};
 function prices(now){
   const minute=clock(now).m;
-  const list=Object.entries(symbols).filter(([k])=>!BIST_NAMES[k]||Object.keys(schedule).some(m=>minute-m>=0&&minute-m<25)),result={};
+  const list=Object.entries(symbols).filter(([k])=>k!=='EURTRY'&&(!BIST_NAMES[k]||Object.keys(schedule).some(m=>minute-m>=0&&minute-m<25))),result={};
   let rs;
   try{rs=UrlFetchApp.fetchAll(list.map(([,v])=>({url:'https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(v)+'?interval=5m&range=1d',timeoutSeconds:6,muteHttpExceptions:true})))}catch(_){return result}
   rs.forEach((r,i)=>{
@@ -660,18 +660,65 @@ function follow(now,q){
   save('WATCH',pending);save('STATS',stats.slice(-280))
 }
 const schedule={600:'Sabah piyasa bülteni',1020:'Akşam piyasa bülteni'};
+const MORNING=['WTI vadeli','XAUUSD','XAGUSD','EURTRY'];
+function morningQuotes(now,q){
+  const items=MORNING.filter(k=>!q[k]);
+  const req=items.map(k=>({url:k.startsWith('XA')?'https://api.gold-api.com/price/'+k.slice(0,3):
+    'https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbols[k])+'?interval=5m&range=1d',timeoutSeconds:6,muteHttpExceptions:true}));
+  const quotes={...q};
+  if(!req.length)return quotes;
+  fetchGroup(req,Date.now()+12000).forEach((r,i)=>{
+    try{
+      if(!r||r.getResponseCode()!==200)return;
+      const k=items[i],data=JSON.parse(r.getContentText());
+      if(k.startsWith('XA')){
+        const v=data.price,t=Date.parse(data.updatedAt);
+        if(data.symbol!==k.slice(0,3)||(data.currency&&data.currency!=='USD')||!(v>0&&Number.isFinite(v))||!Number.isFinite(t)||now-t>10*MIN||t> Date.now()+30000)return;
+        quotes[k]={v,t,pts:[[t,v]],day:null};
+      }else{
+        const z=data.chart.result[0],prev=z.meta.chartPreviousClose;
+        if(z.meta.symbol!==symbols[k]||!(prev>0&&Number.isFinite(prev)))return;
+        const pts=z.timestamp.map((t,j)=>[t*1000,z.indicators.quote[0].close[j]]).filter(([t,v])=>v>0&&Number.isFinite(v)&&t<=now&&now-t<=90*MIN);
+        if(pts.length<4)return;
+        const [t,v]=pts[pts.length-1];
+        if(now-t>(k==='WTI vadeli'?25:10)*MIN)return;
+        quotes[k]={v,t,pts,day:100*(v/prev-1)}
+      }
+    }catch(_){}
+  });
+  return quotes
+}
+function makeEdition(now,slot,q){
+  const c=clock(now),am=slot==='600';
+  const ranked=Object.entries(q).filter(([k,p])=>Number.isFinite(p.day)&&(!am||!MORNING.includes(k))).sort((a,b)=>Math.abs(b[1].day)-Math.abs(a[1].day));
+  const local=ranked.filter(([k])=>BIST_NAMES[k]).slice(0,2);
+  const base=local.concat(ranked.filter(x=>!local.includes(x))).slice(0,6);
+  const first=am?MORNING.filter(k=>q[k]).map(k=>[k,q[k]]):[];
+  const list=first.concat(base),analysisList=base.concat(first.filter(([,p])=>Number.isFinite(p.day)));
+  if(list.length<2||!analysisList.length)return null;
+  const a=simple(c.day+'_'+slot,schedule[slot]+' • '+c.text+' TSİ','','');a.displayAt=now;
+  a.chart=analysisList[0][0];
+  const lines=list.map(([k,p])=>k+'  '+p.v.toLocaleString('tr-TR',{maximumFractionDigits:p.v>=100?2:5})+'  '+(Number.isFinite(p.day)?pct(p.day):'SPOT')+'  •  '+clock(p.t).text);
+  a.body=lines.join('\n');
+  const spot=first.some(([,p])=>p.day===null);
+  a.src=(spot?'Yahoo Finance + Gold API':'Yahoo Finance')+' • Önceki kapanışa göre değişim';
+  a.link=quoteLink(a.chart);a.rows=analysisList.slice(0,2).map(([k,p])=>marketReading(k,p));
+  const note='\n\n'+a.chart+' • '+trend(analysisList[0][1]);
+  if(message(a).length+note.length<=1024)a.body+=note;
+  return a
+}
 function edition(now,events,q){
   const c=clock(now),slot=Object.keys(schedule).find(t=>c.m-t>=0&&c.m-t<25);
   if(!slot||props().getProperty('s'+c.day+'_'+slot))return;
-  const ranked=Object.entries(q).sort((a,b)=>Math.abs(b[1].day)-Math.abs(a[1].day));
-  const local=ranked.filter(([k])=>BIST_NAMES[k]).slice(0,2);
-  const pricesList=local.concat(ranked.filter(x=>!local.includes(x)));
-  const a=simple(c.day+'_'+slot,schedule[slot]+' • '+c.text+' TSİ','','');a.displayAt=now;
-  if(pricesList.length>=2){
-    a.chart=pricesList[0][0];a.body=pricesList.slice(0,6).map(([k,p])=>k+'  '+p.v.toLocaleString('tr-TR',{maximumFractionDigits:p.v>=100?2:5})+'  '+pct(p.day)+'  •  '+clock(p.t).text).join('\n')+'\n\n'+a.chart+' • '+trend(pricesList[0][1]);
-    a.src='Yahoo Finance • Önceki kapanışa göre değişim';a.link=quoteLink(a.chart);a.rows=pricesList.slice(0,2).map(([k,p])=>marketReading(k,p))
+  if(slot==='600'){
+    q=morningQuotes(now,q);
+    if(c.m<605&&MORNING.some(k=>!q[k]))return
   }
-  if(a.body)deliver(a,q)
+  const a=makeEdition(now,slot,q);if(a)deliver(a,q)
+}
+function SabahKontrol(){
+  const now=Date.now(),q=morningQuotes(now,prices(now)),a=makeEdition(now,'600',q);
+  console.log(JSON.stringify({urun:MORNING.map(k=>[k,q[k]?Math.floor((now-q[k].t)/MIN):null]),sayi:Object.keys(q).length,metin:a&&message(a).length,hazir:!!a&&publicReady(a),png:a&&renderBulletin(a,q).getBytes().length,aktif:props().getProperty('ACTIVE')}))
 }
 function pollReview(now){
   const poll=read('POLL',null);if(!poll||now-poll[0]<6*3600000)return;
@@ -1002,7 +1049,7 @@ function renderBulletin(a,q){
     }
   }
   const pieces=a.body.split('\n').map(s=>s.trim()).filter(Boolean);
-  const prices=pieces.map(s=>s.match(/^(.+?)\s+([\d.,]+)\s+([+-]?%[-+]?[\d.,]+)\s*•\s*(\d\d:\d\d)$/)).filter(Boolean).slice(0,6);
+  const prices=pieces.map(s=>s.match(/^(.+?)\s+([\d.,]+)\s+([+-]?%[-+]?[\d.,]+|SPOT)\s*•\s*(\d\d:\d\d)$/)).filter(Boolean).slice(0,10);
   const market=prices.length>=2&&!!a.chart,calendar=a.link===CALENDAR_URL,radar=!market&&!!a.chart;
   const wide=market||calendar||radar;
   const theme=artTheme(a),heading=fold(a.title);
@@ -1037,7 +1084,7 @@ function renderBulletin(a,q){
     }else if(btc){
       label('B',x-12,y-17,31,5,25);for(let j of [-6,2]){rect(x+j,y-19,3,6,5);rect(x+j,y+11,3,6,5)}
     }else{
-      const s=({'Altın vadeli':'Au','Gümüş vadeli':'Ag','WTI vadeli':'OIL','Brent vadeli':'OIL','USDTRY':'TL','DXY':'$','XBANK':'TR'})[k]||k.slice(0,2);
+      const s=({XAUUSD:'Au',XAGUSD:'Ag','Altın vadeli':'Au','Gümüş vadeli':'Ag','WTI vadeli':'OIL','Brent vadeli':'OIL','USDTRY':'TL','DXY':'$','XBANK':'TR'})[k]||k.slice(0,2);
       label(s,x-Math.min(19,Math.floor(width(s,22)/2)),y-12,22,4,39)
     }
   }
@@ -1092,11 +1139,20 @@ function renderBulletin(a,q){
     glow(0,489,864)
   }
   if(market){
-    section('ÖNCEKİ KAPANIŞA GÖRE',384);
+    section(prices.some(m=>m[3]==='SPOT')?'FİYATLAR  /  GÜNLÜK DEĞİŞİM':'ÖNCEKİ KAPANIŞA GÖRE',384);
     const n=prices.length,rows=Math.ceil(n/2),height=rows===3?86:rows===2?125:185;
     prices.forEach(([,k,v,pct,time],i)=>{
-      const x=28+i%2*409,y=419+Math.floor(i/2)*(height+8),down=pct.includes('-'),flat=Number(pct.replace('%','').replace(',','.'))===0,col=flat?4:down?8:7;
-      const move=(flat?'':down?'-':'+')+pct.replace(/[+-]/g,'');
+      const x=28+i%2*409,y=419+Math.floor(i/2)*(height+8),down=pct.includes('-'),flat=pct==='SPOT'||Number(pct.replace('%','').replace(',','.'))===0,col=flat?4:down?8:7;
+      if(n>6){
+        const yy=416+Math.floor(i/2)*55,spot=pct==='SPOT',ink=spot?4:col;
+        panel(x,yy,399,50,i<4?C(7):3,10);panel(x+1,yy+1,397,48,C(0),9);
+        rect(x+6,yy+10,3,30,ink);
+        label(k,x+16,yy+13,20,i<4?4:5,138);
+        label(v,x+158,yy+12,22,5,128);
+        label(spot?time+' TSİ':pct,x+292,yy+14,18,ink,102);
+        return
+      }
+      const move=pct==='SPOT'?'SPOT':(flat?'':down?'-':'+')+pct.replace(/[+-]/g,'');
       panel(x,y,399,height,3,13);panel(x+1,y+1,397,height-2,C(0),12);
       panel(x+2,y+2,395,Math.floor(height*.42),C(13),11);
       const cy=y+Math.floor(height/2);

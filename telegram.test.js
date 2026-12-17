@@ -202,3 +202,16 @@ assert.equal(rss.site,'https://kap.org.tr');assert.equal(rss.title,'ASELSAN söz
 assert.equal(env.rssItems('<feed><entry><link href="https://a.de/x"/><updated>2026-12-17</updated></entry></feed>')[0].link,'https://a.de/x');
 assert.equal(env.rssItems('<!ENTITY x><rss></rss>').length,0);
 env.save('SCAN_TIMES',Array(112).fill(now));assert(!env.reserveScan(now));assert(env.reserveScan(now+86400000));
+const morningNow=time('10:00'),must=['WTI vadeli','XAUUSD','XAGUSD','EURTRY'];
+const testMorning={...priceSet,...Object.fromEntries(must.map((k,i)=>[k,{...priceSet.ETHUSD,v:[70.22,3421.25,36.345,52.1256][i],t:morningNow,day:i===1||i===2?null:.01}]))};
+const morningCard=env.makeEdition(morningNow,'600',testMorning);
+assert(env.publicReady(morningCard));
+assert.deepEqual(Array.from(morningCard.body.split('\n').slice(0,4),l=>l.split('  ')[0]),must);
+assert.equal(morningCard.body.split('\n\n')[0].split('\n').length,10);
+assert(env.message(morningCard).includes('Gold API'));
+assert(!env.makeEdition(morningNow,'1020',priceSet).body.includes('XAUUSD'));
+const amPng=Buffer.from(renderLive(morningCard,testMorning).getBytes());assert(amPng.length>40000);
+const fakeSpot=(symbol,t)=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify({price:125,symbol,updatedAt:new Date(t).toISOString()})});
+env.fetchGroup=()=>[null,fakeSpot('XAU',morningNow),fakeSpot('XAG',morningNow-11*60000),null];
+const mResult=env.morningQuotes(morningNow,{});assert(mResult.XAUUSD&&!mResult.XAGUSD);
+console.log('Sabah bülteni, dört sabit ürün, spot kontrolü ve 10 fiyat kutusu geçti.');
