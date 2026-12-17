@@ -197,3 +197,8 @@ assert(env.policy(now,90,{day:env.clock(now).day,total:5,other:3},0));
 assert(!env.policy(now,90,{day:env.clock(now).day,total:6,other:3},0));
 assert.equal(env.read('BACKUP',{}).ok,50);
 console.log('100 yayıncı, 50 farklı alan adı, 100 endeks kodu ve kota doğrulandı.');
+const rss=env.rssItems('<rss><channel><item><title><![CDATA[ASELSAN sözleşme imzaladı]]></title><link>https://news.google.com/rss/articles/x?a=1&amp;b=2</link><source url="https://kap.org.tr">KAP</source><pubDate>Thu, 17 Dec 2026 08:01:00 GMT</pubDate></item></channel></rss>')[0];
+assert.equal(rss.site,'https://kap.org.tr');assert.equal(rss.title,'ASELSAN sözleşme imzaladı');assert(rss.link.endsWith('a=1&b=2'));
+assert.equal(env.rssItems('<feed><entry><link href="https://a.de/x"/><updated>2026-12-17</updated></entry></feed>')[0].link,'https://a.de/x');
+assert.equal(env.rssItems('<!ENTITY x><rss></rss>').length,0);
+env.save('SCAN_TIMES',Array(112).fill(now));assert(!env.reserveScan(now));assert(env.reserveScan(now+86400000));

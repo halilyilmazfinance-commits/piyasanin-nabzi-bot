@@ -128,6 +128,30 @@ function pack(es){
   return {title,stars,body:parts.join('\n\n'),rows:rows.length?rows:contextRows(es),src:'Biquote • Ekonomik takvim',link:CALENDAR_URL,topic:es.map(x=>x.name).join(' '),keys:es.map(x=>'e'+hash(x.id+'|'+x.time))};
 }
 function clean(x){return String(x||'').replace(/<[^>]*>|&[a-z#0-9]+;/gi,' ').replace(/\s+/g,' ').trim()}
+// Bound parsing work and read only RSS/Atom fields used by the editor.
+function rssItems(raw){
+  if(!/<(?:rss|feed|rdf:RDF)\b/i.test(raw)||/<!ENTITY/i.test(raw)||raw.length>2500000)return [];
+  const rows=[],re=/<(item|entry)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi;
+  let m;
+  const decode=x=>x.trim().replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/,'$1').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").trim();
+  while(rows.length<40&&(m=re.exec(raw))){
+    const f={},tags=/<(title|link|description|summary|pubDate|published|updated|dc:date|date|source)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1\s*>)/gi;
+    let p;
+    while((p=tags.exec(m[2]))){
+      const k=p[1].toLowerCase(),v=decode(p[3]||'');
+      if(k==='link'){
+        if(/\brel=["'](?:self|enclosure|related)["']/i.test(p[2]))continue;
+        f.link=decode((p[2].match(/\bhref=["']([^"']+)/i)||[])[1]||v)
+      }else if(k==='source'){
+        f.source=v;f.site=(p[2].match(/\burl=["']([^"']+)/i)||[])[1]
+      }else if(/^(pubdate|published|updated|dc:date|date)$/.test(k)){
+        if(!f.date||k==='published'||k==='pubdate')f.date=v
+      }else f[k]=v
+    }
+    rows.push(f)
+  }
+  return rows
+}
 function pull(now,feeds=batch(now),aggregate=true){
   const health={}, failed={};
   const rows=[];
@@ -154,20 +178,12 @@ function pull(now,feeds=batch(now),aggregate=true){
         }
       }else{
         const raw=r.getContentText();if(raw.length>2500000||/<!ENTITY/i.test(raw))return;
-        const root=XmlService.parse(raw).getRootElement(),chan=root.getChild('channel')||root;
-        if(!/^(rss|feed|RDF)$/.test(root.getName()))return;
-        
-        const items=chan.getChildren().filter(x=>/^(entry|item)$/.test(x.getName()));
-        health[feeds[i][0]]=items.length;
-        if(!health[feeds[i][0]])return;
         let validItems=0;
-        for(const item of items.slice(0,40)){
-          const f={};for(const el of item.getChildren())f[el.getName()]=el.getAttribute('href')?el.getAttribute('href').getValue():el.getText();
+        for(const f of rssItems(raw)){
           const site=domain(feeds[i]),via=hostOf(sources[i])==='news.google.com';
           if(via){
-            const src=item.getChild('source'),attr=src&&src.getAttribute('url');
-            if(!attr||!siteMatch(attr.getValue(),site)||!/^https:\/\/news\.google\.com\/rss\/articles\//.test(f.link))continue;
-            const suffix=' - '+src.getText();if(f.title&&f.title.endsWith(suffix))f.title=f.title.slice(0,-suffix.length)
+            if(!f.site||!siteMatch(f.site,site)||!/^https:\/\/news\.google\.com\/rss\/articles\//.test(f.link))continue;
+            const suffix=' - '+f.source;if(f.title&&f.title.endsWith(suffix))f.title=f.title.slice(0,-suffix.length)
           }else if(!sameSite(f.link,feeds[i][1])&&!siteMatch(f.link,site))continue;
           const date=f.pubDate||f.published||f.date||f.updated;
           if(!f.title||!Number.isFinite(Date.parse(date)))continue;
