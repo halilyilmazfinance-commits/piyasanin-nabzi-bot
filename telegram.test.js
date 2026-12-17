@@ -262,3 +262,14 @@ for(const label of ['Wage Costs y/y','MPC Meeting Minutes','ECB Marginal Lending
  assert(!/Costs|Minutes|Decision|Employment|Conference|Sales|Speech/.test(env.trName(label)),label)
 }
 console.log('Türkçe takvim adları geçti.');
+const released=pack([e]);
+assert.equal(released.title,'Ekonomik veri açıklandı\nABD • 14:30 TSİ');
+for(const a of [busy,full]){
+  assert(message(a).includes('Veri için hazır mısınız?'));
+  assert(!message(a).includes('Ekonomik veri açıklandı'));
+  assert(!message(a).includes('Ekonomik takvim'));
+}
+assert(!message(released).includes('Veri için hazır mısınız?'));
+assert(env.publicReady(released));
+const resultPng=Buffer.from(renderLive(released,{}).getBytes());assert(resultPng.length>40000);
+console.log('Yaklaşan veri ve açıklanan sonuç başlıkları geçti.');
