@@ -258,3 +258,7 @@ assert.equal(busy.agenda.length,24);assert(env.publicReady(busy));
 assert.equal(env.withAgenda({...morningCard},morningNow,[]).body,morningCard.body);
 assert(!eveningCard.agenda);
 console.log('Beş bölge, TSİ gün sınırı, yıldızlar, yoğun takvim, UKMTO, yalanlama ve arz yönleri geçti.');
+for(const label of ['Wage Costs y/y','MPC Meeting Minutes','ECB Marginal Lending Facility Rate Decision','Philadelphia Fed Employment','ECB Monetary Policy Press Conference','Pending Home Sales m/m','ECB President Lagarde Speech']){
+ assert(!/Costs|Minutes|Decision|Employment|Conference|Sales|Speech/.test(env.trName(label)),label)
+}
+console.log('Türkçe takvim adları geçti.');
