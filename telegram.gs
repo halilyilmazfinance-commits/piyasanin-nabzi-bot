@@ -660,9 +660,9 @@ function follow(now,q){
   save('WATCH',pending);save('STATS',stats.slice(-280))
 }
 const schedule={600:'Sabah piyasa bülteni',1020:'Akşam piyasa bülteni'};
-const MORNING=['WTI vadeli','XAUUSD','XAGUSD','EURTRY'];
-function morningQuotes(now,q){
-  const items=MORNING.filter(k=>!q[k]);
+const BULLETIN_KEYS=['WTI vadeli','XAUUSD','XAGUSD','EURTRY'];
+function bulletinQuotes(now,q){
+  const items=BULLETIN_KEYS.filter(k=>!q[k]);
   const req=items.map(k=>({url:k.startsWith('XA')?'https://api.gold-api.com/price/'+k.slice(0,3):
     'https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbols[k])+'?interval=5m&range=1d',timeoutSeconds:6,muteHttpExceptions:true}));
   const quotes={...q};
@@ -689,11 +689,11 @@ function morningQuotes(now,q){
   return quotes
 }
 function makeEdition(now,slot,q){
-  const c=clock(now),am=slot==='600';
-  const ranked=Object.entries(q).filter(([k,p])=>Number.isFinite(p.day)&&(!am||!MORNING.includes(k))).sort((a,b)=>Math.abs(b[1].day)-Math.abs(a[1].day));
+  const c=clock(now);
+  const ranked=Object.entries(q).filter(([k,p])=>Number.isFinite(p.day)&&!BULLETIN_KEYS.includes(k)).sort((a,b)=>Math.abs(b[1].day)-Math.abs(a[1].day));
   const local=ranked.filter(([k])=>BIST_NAMES[k]).slice(0,2);
   const base=local.concat(ranked.filter(x=>!local.includes(x))).slice(0,6);
-  const first=am?MORNING.filter(k=>q[k]).map(k=>[k,q[k]]):[];
+  const first=BULLETIN_KEYS.filter(k=>q[k]).map(k=>[k,q[k]]);
   const list=first.concat(base),analysisList=base.concat(first.filter(([,p])=>Number.isFinite(p.day)));
   if(list.length<2||!analysisList.length)return null;
   const a=simple(c.day+'_'+slot,schedule[slot]+' • '+c.text+' TSİ','','');a.displayAt=now;
@@ -710,15 +710,15 @@ function makeEdition(now,slot,q){
 function edition(now,events,q){
   const c=clock(now),slot=Object.keys(schedule).find(t=>c.m-t>=0&&c.m-t<25);
   if(!slot||props().getProperty('s'+c.day+'_'+slot))return;
-  if(slot==='600'){
-    q=morningQuotes(now,q);
-    if(c.m<605&&MORNING.some(k=>!q[k]))return
-  }
+  q=bulletinQuotes(now,q);
+  if(c.m-Number(slot)<5&&BULLETIN_KEYS.some(k=>!q[k]))return;
   const a=makeEdition(now,slot,q);if(a)deliver(a,q)
 }
-function SabahKontrol(){
-  const now=Date.now(),q=morningQuotes(now,prices(now)),a=makeEdition(now,'600',q);
-  console.log(JSON.stringify({urun:MORNING.map(k=>[k,q[k]?Math.floor((now-q[k].t)/MIN):null]),sayi:Object.keys(q).length,metin:a&&message(a).length,hazir:!!a&&publicReady(a),png:a&&renderBulletin(a,q).getBytes().length,aktif:props().getProperty('ACTIVE')}))
+function SabahKontrol(){editionCheck('600')}
+function AksamKontrol(){editionCheck('1020')}
+function editionCheck(slot){
+  const now=Date.now(),q=bulletinQuotes(now,prices(now)),a=makeEdition(now,slot,q);
+  console.log(JSON.stringify({bulten:schedule[slot],urun:BULLETIN_KEYS.map(k=>[k,q[k]?Math.floor((now-q[k].t)/MIN):null]),sayi:Object.keys(q).length,metin:a&&message(a).length,hazir:!!a&&publicReady(a),png:a&&renderBulletin(a,q).getBytes().length,aktif:props().getProperty('ACTIVE')}))
 }
 function pollReview(now){
   const poll=read('POLL',null);if(!poll||now-poll[0]<6*3600000)return;

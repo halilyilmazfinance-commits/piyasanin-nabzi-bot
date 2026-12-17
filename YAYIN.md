@@ -1,4 +1,4 @@
-# Piyasanın Nabzı • Telegram 2.7
+# Piyasanın Nabzı • Telegram 2.8.1
 
 Canlı yayıncı Apps Script Code.gs dosyasında telegram.gs, banners.gs ve artwork.gs dosyalarının birleşimidir. Üç dosya aynı projede ayrı olarak da kullanılabilir. GitHub Actions test çalıştırır. Python örnekleri ayrı prototiptir. Depodaki değişiklikler Drive’a otomatik geçmez.
 
@@ -35,6 +35,6 @@ Her grup gönderisi tek bir fotoğraf, açıklama, doğrudan kaynak adresi ve ka
 
 2.5 sürümünde sabah ve akşam bültenleri, radar, takvim ve haberlerin ayrı düzenleri vardır. Günlük değişim önceki kapanışa göredir. Mini grafik yalnız fiyat serisi varsa çizilir. Arşivdeki saat ve fiyat bilgileri korunur. 
 
-## 2.8 • Sabah bülteni
+## 2.8.1 • Sabah ve akşam bültenleri
 
-TSİ 10.00 bülteninin ilk dört kutusu WTI vadeli (CL=F), XAUUSD ve XAGUSD spot ons fiyatları ile EURTRY için ayrılır. Yahoo Finance ve Gold API kullanılır. Spot metaller için kapanış farkı hesaplanmaz, kotasyon saati gösterilir. WTI vadeli için 25, diğer üç ürün için 10 dakikadan eski fiyatlar atlanır. Bir veri eksikse 10.05 sonrasındaki ilk fiyat turunda yeniden denenir. Erişilen diğer altı ürün için de yer vardır. SabahKontrol gruba göndermeden canlı veri yaşını, açıklamayı ve PNG üretimini sınar. Akşam sıralaması değişmez.
+TSİ 10.00 ve 17.00 bültenlerinin ilk dört kutusu WTI vadeli (CL=F), XAUUSD ve XAGUSD spot ons fiyatları ile EURTRY için ayrılır. Yahoo Finance ve Gold API kullanılır. Spot metaller için kapanış farkı hesaplanmaz, kotasyon saati gösterilir. WTI vadeli için 25, diğer üç ürün için 10 dakikadan eski fiyatlar atlanır. Bir veri eksikse bülten saatinden beş dakika sonraki ilk fiyat turunda yeniden denenir. Erişilen diğer altı ürün için de yer vardır. SabahKontrol ve AksamKontrol gruba göndermeden canlı veri yaşını, açıklamayı ve PNG üretimini sınar.
