@@ -12,7 +12,7 @@ Yayin dakika tetikleyicisidir. Beş bölge için tek takvim sağlayıcısı Biqu
 
 Doğrudan RSS ve yayıncı alanına göre filtrelenmiş Google Haberler RSS kullanılır. KAP ve SPK başlıkları arama dizini üzerinden izlenir. Dizin kaydı tek başına resmî teyit sayılmaz. BIST 100 kodları KAP Endeksler tablosundan alınmıştır (https://kap.org.tr/tr/api/company/indices/pdf/endeksler). Endeks değişimlerinde XU100 ve BIST_NAMES güncellenmelidir. HEALTH son tarama zamanını, öğe sayısını ve hata sayısını saklar. Eksik veya erişilemeyen kaynaklar sağlıklı sayılmamalıdır. Farklı alan adlarındaki benzer başlıklar, sayılar ve yön ifadeleri karşılaştırılır. Bu yöntem ajans kopyalarını tamamen ayıramaz. Birincil kurumlar tek başına kabul edilir. Gemini günde en çok 24 çağrı alır. Yerel Türkçe kurallar on konuya ayrılır. Güvenli çeviri yoksa yabancı içerik atlanır.
 
-TSİ 10.00 ve 17.00 bültenleri için 25 dakika telafi süresi vardır. Yeterli veri yoksa yayın atlanır. THYAO, ASELS, TUPRS ve AKBNK arasından son ölçümü en fazla 10 dakika önce olan iki hisseye öncelik verilir. Otomatik anket ve radar kapalıdır. Takip sonuçları yalnızca istatistiklere gider.
+TSİ 10.00 ve 20.30 bültenleri için 25 dakika telafi süresi vardır. Yeterli veri yoksa yayın atlanır. THYAO, ASELS, TUPRS ve AKBNK arasından son ölçümü en fazla 10 dakika önce olan iki hisseye öncelik verilir. Otomatik anket ve radar kapalıdır. Takip sonuçları yalnızca istatistiklere gider.
 
 TSİ 09.00–23.30 arasında günde yeterli haber varsa 4–6 seçilmiş haber hedeflenir. Bunlardan en fazla üçü BIST şirket haberleri dışında olabilir. Uygun haber yoksa kontenjan boş kalır. Olağan haberler son gönderiden en az 95 dakika sonra ve bir sonraki bültenden en az 95 dakika önce yayımlanır. Aynı şirkette aynı olay türü gün içinde tekrarlanmaz. İki ve üç yıldızlı takvim açıklamaları ve doğrulanmış istisnai olaylar bu sınırların dışındadır. AkisKontrol gönderim yapmadan ayarları ve sayaçları gösterir.
 
@@ -37,10 +37,17 @@ Her grup gönderisi tek bir fotoğraf, açıklama, doğrudan kaynak adresi ve ka
 
 ## 2.8.1 • Sabah ve akşam bültenleri
 
-TSİ 10.00 ve 17.00 bültenlerinin ilk dört kutusu WTI vadeli (CL=F), XAUUSD ve XAGUSD spot ons fiyatları ile EURTRY için ayrılır. Yahoo Finance ve Gold API kullanılır. Spot metaller için kapanış farkı hesaplanmaz, kotasyon saati gösterilir. WTI vadeli için 25, diğer üç ürün için 10 dakikadan eski fiyatlar atlanır. Bir veri eksikse bülten saatinden beş dakika sonraki ilk fiyat turunda yeniden denenir. Erişilen diğer altı ürün için de yer vardır. SabahKontrol ve AksamKontrol gruba göndermeden canlı veri yaşını, açıklamayı ve PNG üretimini sınar.
+TSİ 10.00 sabah bülteninin ilk dört kutusu WTI vadeli (CL=F), XAUUSD ve XAGUSD spot ons fiyatları ile EURTRY için ayrılır. Yahoo Finance ve Gold API kullanılır. Spot metaller için kapanış farkı hesaplanmaz, kotasyon saati gösterilir. WTI vadeli için 25, diğer üç ürün için 10 dakikadan eski fiyatlar atlanır. Bir veri eksikse bülten saatinden beş dakika sonraki ilk fiyat turunda yeniden denenir. Erişilen diğer altı ürün için de yer vardır. SabahKontrol ve AksamKontrol gruba göndermeden canlı veri yaşını, açıklamayı ve PNG üretimini sınar.
 
 ## 2.9 • Sabah takvimi ve enerji arzı
 
 10.00 bülteninde Biquote üzerinden TSİ gününe ait saati kesinleşmiş 2 ve 3 yıldızlı Türkiye, ABD, Euro Bölgesi, Almanya ve İngiltere verileri ve etkinlikleri gösterilir. Aynı saat, bölge ve veri adı tek satırda birleşir. Açıklama sınırı aşılırsa görselde liste ve metinde özet kullanılır. İlk 100 satırdan sonrası için takvim bağlantısına başvurulur. Veri açıklanınca anlık gönderim kuralı ayrıca işler. Akşam fiyat düzeni korunur.
 
 Her turda 50 farklı yayıncıya ek olarak AA, TRT Haber ve NTV dünya akışları kontrol edilir. Aynı yayıncının farklı akışları bağımsız teyit sayılmaz. Hürmüz, Aden, Basra, Umman, Kızıldeniz ve Babülmendep çevresinde tanker saldırıları ile petrol akışının kesilmesi veya yeniden başlaması özel olarak değerlendirilir. Açıkça UKMTO atfıyla başlayan ve doğrudan TRT Haber veya AA dünya sayfasından gelen tanker olayları tek kaynakla kabul edilebilir. Diğer olaylarda ayrı yayıncı karşılaştırması gerekir. Aynı bölgedeki aynı tür tanker olayı 90 dakika bastırılır. Fiyat etkileri olası senaryolardır.
+
+
+## 20.30 TSİ – Akşam bülteni
+
+Tek görselde BIST 100, Nasdaq Composite, DAX 40, WTI vadeli ve Bitcoin için güncel ölçüm, önceki kapanışa göre değişim, gün içindeki 5 dakikalık kapanışların aralığı ve koşullu etkiler gösterilir. BIST ve DAX için aynı günün en fazla 4 saatlik, diğer üçü için en fazla 25 dakikalık ölçümleri kabul edilir. Eksikler varsa beş dakika sonra yeniden denenir. En az bir ana piyasa gerekir. Kapalı piyasalarda eski günün fiyatı kullanılmaz.
+
+Diğer izlenen ürünler, Türkiye, ABD, Euro Bölgesi, Almanya ve İngiltere için iki ve üç yıldızlı gerçekleşmeler, beklentiler ve botun gün içinde gönderdiği en önemli dört haber eklenir. DAY_NOTES kaydı yalnızca başarılı haber gönderimlerinden oluşur. AksamKontrol gönderim yapmadan rapor üretir.
