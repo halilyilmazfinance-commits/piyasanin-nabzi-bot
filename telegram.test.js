@@ -4,9 +4,9 @@ const env={Utilities:{base64EncodeWebSafe:x=>x,computeDigest:(_,x)=>require('nod
 vm.createContext(env);vm.runInContext(code,env);
 const {clock,eligible,effect,combine,pack,message,important}=env;
 const time=t=>Date.parse('2026-12-15T'+t+'+03:00');
-for(const t of ['00:00','08:59','23:31','23:59'])assert.equal(clock(time(t)).open,false);
-for(const t of ['09:00','23:30'])assert.equal(clock(time(t)).open,true);
-assert.deepEqual(Array.from({length:1440},(_,i)=>clock(time('00:00')+60000*i)).filter(c=>c.slot===0).map(c=>c.h),[9,11,13,15,17,19,21,23]);
+for(const t of ['00:00','08:59','22:01','23:31','23:59'])assert.equal(clock(time(t)).open,false);
+for(const t of ['09:00','21:59','22:00'])assert.equal(clock(time(t)).open,true);
+assert.deepEqual(Array.from({length:1440},(_,i)=>clock(time('00:00')+60000*i)).filter(c=>c.slot===0).map(c=>c.h),[9,11,13,15,17,19,21]);
 let n=time('14:30'),e={countryCode:'US',importance:'high',timeMode:'exact',time:new Date(n).toISOString(),type:'indicator',name:'CPI y/y',actual:2.1,forecast:2.5,previous:2.4,id:'test',unit:'percent'};
 for(const countryCode of ['US','DE','TR','GB','EU'])for(const importance of ['medium','high'])assert(eligible({...e,countryCode,importance},n));
 for(const patch of [{importance:'low'},{type:'event'},{countryCode:'JP'},{actual:null},{timeMode:'tentative'}])assert(!eligible({...e,...patch},n));
@@ -29,8 +29,17 @@ const renderLive=env.renderBulletin;env.renderBulletin=()=>({png:true});env.send
 env.calendar=()=>[];env.pull=()=>['https://www.aa.com.tr/a','https://www.dunya.com/a'].map((url,i)=>({title:'Petrol piyasasında üretim değişikliğinin etkisi '+now,source:i?'Dünya':'AA',url,date:now,text:''}));
 env.Yayin();env.Yayin();assert.equal(out.length,0);
 now=time('10:02');env.calendar=()=>[{...e,time:new Date(now).toISOString()}];env.Yayin();env.Yayin();assert.equal(out.length,1);
-env.pull=()=>[];now=time('23:31');env.Yayin();assert.equal(out.length,2);
+env.pull=()=>[];now=time('22:01');env.Yayin();assert.equal(out.length,1);
 console.log('Normal zaman dilimi, acil geçiş, tekrar ve gece tekrarı geçti.');
+for(const t of ['08:59','09:00','22:00','22:01']){
+  assert.equal(env.policy(time(t),100,{},0),clock(time(t)).open);
+}
+const mockRender=env.renderBulletin;
+now=time('22:00');
+env.renderBulletin=()=>{now+=60000;return {png:true}};
+assert(!env.deliver(env.pack([{...e,id:'late',time:new Date(now).toISOString()}])));
+assert.equal(now,time('22:01'));assert.equal(out.length,1);
+env.renderBulletin=mockRender;
 const feeds=vm.runInContext('FEEDS',env);
 assert.equal(new Set(feeds.map(f=>f[1])).size,107);
 assert.equal(env.batch(now).length,50);
@@ -65,8 +74,8 @@ assert.equal(env.isOwner(12),true);assert.equal(env.isOwner(13),false);
 env.tg=mockTg;
 now=time('02:15')+86400000;env.calendar=()=>[];
 env.pull=()=>['https://www.aa.com.tr/b','https://www.dunya.com/b'].map((url,i)=>({...story,source:i?'Dünya':'AA',url,date:now}));
-const count=out.length;env.Yayin();assert.equal(out.length,count+1);
-now+=240000;env.Yayin();assert.equal(out.length,count+1);
+const count=out.length;env.Yayin();assert.equal(out.length,count);
+now+=240000;env.Yayin();assert.equal(out.length,count);
 console.log('Yayın aralığı, gece kritik haber, kaynak kurtarma, sahip ve tekrar testleri geçti.');
 const sampleTitles=[
  'Fed politika faizini indirdi','ABD yıllık TÜFE beklentiyi aştı','Ons altın fiyatı yükseldi',
@@ -237,7 +246,7 @@ cache[checks[0].keys[0]]='sent';env.edition(pm+600000,[],priceSet);assert.equal(
 console.log('20.30 bülteni, beş piyasa, veri sonuçları ve tekrar koruması geçti.');
 const tanker={title:"UKMTO: Hürmüz Boğazı'nda bir tanker kaynağı belirsiz mühimmatla vuruldu",source:'TRT Dünya',date:now,url:'https://www.trthaber.com/haber/dunya/test.html',text:''};
 assert.equal(env.selectNews(tanker),100);
-assert(env.policy(time('02:45'),100,{total:6},time('02:44')));
+assert(!env.policy(time('02:45'),100,{total:6},time('02:44')));
 const alertOil=env.article(tanker,3,true,[tanker],now);
 assert(alertOil&&env.publicReady(alertOil));
 assert.deepEqual(Array.from(alertOil.rows,r=>r[0]+r[1]),['Brent1','WTI1']);

@@ -24,7 +24,8 @@ const BQ='https://biquote.io/api/';
 const props=()=>PropertiesService.getScriptProperties();
 function clock(n){
   const d=new Date(n+10800000),m=d.getUTCHours()*60+d.getUTCMinutes(),day=d.toISOString().slice(0,10);
-  return {day,m,open:m>=540&&m<=1410,slot:m>=540&&m<=1410?(m-540)%120:-1,h:Math.floor(m/60),text:d.toISOString().slice(11,16)};
+  const open=m>=9*60&&m<=22*60;
+  return {day,m,open,slot:open?(m-540)%120:-1,h:Math.floor(m/60),text:d.toISOString().slice(11,16)};
 }
 function hash(s){return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,String(s))).slice(0,19)}
 function request(url,options={}){
@@ -705,6 +706,7 @@ function good(a){
 }
 function deliver(a,quotes={}){
   const p=props(),now=Date.now();
+  if(!clock(now).open)return false;
   if(a.reviewedAt&&(a.reviewedAt>now||now-a.reviewedAt>45*MIN))return false;
   if(!publicReady(a)||a.keys.some(k=>p.getProperty(k))||p.getProperty('ACTIVE')!=='yes')return false;
   const id=target(),q={chat_id:id},txt=message(a);
@@ -720,12 +722,14 @@ function deliver(a,quotes={}){
   const marks={};for(const key of a.keys)marks[key]=String(now);
   const guard=LockService.getScriptLock();if(!guard.tryLock(500))return false;
   try{
+    if(!clock(Date.now()).open)return false;
     if(a.keys.some(key=>p.getProperty(key))||p.getProperty('ACTIVE')!=='yes')return false;
     if(a.keys[0][0]==='n'&&!recordNews(a,Date.now(),p,marks))return false;
     p.setProperties(marks);
   }finally{guard.releaseLock()}
   let reply;
   try{
+    if(!clock(Date.now()).open)return false;
     reply=a.poll?tg('sendPoll',q):sendCard(q);
   }catch(_){p.setProperty('CHECK_DELIVERY',String(now));alertAdmin('Teslim belirsiz. Son gönderiyi kontrol edin.');return false}
   p.setProperty('LAST_SENT',String(now));
@@ -942,7 +946,7 @@ function Yayin(){
     try{events=calendar();if(events.length)p.setProperty('CAL_OK',String(now));else throw Error()}
     catch(_){if(now-Number(seen.CAL_OK||0)>10*MIN)alertAdmin('Ekonomik takvim alınamadı.')}
     const groups={};
-    for(const e of events.filter(x=>eligible(x,now)&&!seen['e'+hash(x.id+'|'+x.time)])){
+    for(const e of events.filter(x=>c.open&&eligible(x,now)&&!seen['e'+hash(x.id+'|'+x.time)])){
       const k=e.countryCode+Math.floor(Date.parse(e.time)/MIN);(groups[k]||(groups[k]=[])).push(e)
     }
     const gap=Math.max((c.open?10:18)*MIN,Math.min(20*MIN,Number(seen.SCAN_MS||0)*45));
@@ -1552,9 +1556,10 @@ function selectNews(x){
   return 0
 }
 function policy(now,score,state,last){
-  if(score===100)return true;
   const c=clock(now);
-  if(!score||!c.open||now-last<95*MIN||[600,1230].some(m=>c.m<=m&&m-c.m<95))return false;
+  if(!c.open)return false;
+  if(score===100)return true;
+  if(!score||now-last<95*MIN||[600,1230].some(m=>c.m<=m&&m-c.m<95))return false;
   const counts=state.day===c.day?state:{total:0,other:0};
   return counts.total<6&&(score===90||counts.other<3)
 }
@@ -1583,7 +1588,7 @@ function recordNews(a,now,p,marks){
 }
 function AkisKontrol(){
   const p=props(),c=clock(Date.now()),r=read('NEWS_COUNT',{}),card=read('LAST_CARD',{});
-  console.log(JSON.stringify({aktif:p.getProperty('ACTIVE'),bulten:Object.keys(schedule),hisse:listed.length,endeks:XU100.length,kaynak:new Set(FEEDS.map(domain)).size,sonTur:read('BACKUP',{}).ok,son:card.title||'',bugun:r.day===c.day?r.total:0,puan:selectNews({title:'ASELSAN yeni sözleşme imzaladı',text:''}),sayac:ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction())}))
+  console.log(JSON.stringify({aktif:p.getProperty('ACTIVE'),yayinKontrol:['08:59','09:00','22:00','22:01'].map(t=>[t,clock(Date.parse(c.day+'T'+t+':00+03:00')).open]),bulten:Object.keys(schedule),hisse:listed.length,endeks:XU100.length,kaynak:new Set(FEEDS.map(domain)).size,sonTur:read('BACKUP',{}).ok,son:card.title||'',bugun:r.day===c.day?r.total:0,puan:selectNews({title:'ASELSAN yeni sözleşme imzaladı',text:''}),sayac:ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction())}))
 }
 
 // At most 112 automatic rounds in a rolling 24 hours. Called under Yayin's lock.
