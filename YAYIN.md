@@ -65,3 +65,5 @@ Aynı görsel, açıklama ve düğmeler tek fetchAll çağrısıyla paralel ilet
 Canlı ayarlar özel proje özelliklerinde tutulur. SCAN_RULES_0 ile SCAN_RULES_3 birer JSON dizisidir. Her kayıt sırasıyla kod, olay grubu, yıldız, kapsam, aşama, kurum, olay ifadeleri, hariç tutulan ifadeler ve ürünleri taşır. SCAN_SKIP ortak dışlamaları içerir. Kurulum başka hesaba taşınırsa bu beş özel ayar ayrıca taşınmalıdır. Ayarlar yoksa temel sınıflandırıcı çalışır.
 
 Önemli kural eşleşmeleri en fazla üç saat değerlendirilir. Hisse ve acil petrol olaylarında 45 dakika sınırı korunur. Yayın öncesi kaynak teyidi, karşıt bilgi denetimi, yayın aralığı ve günlük kotalar geçerlidir. Yeni rakam ve ileri karar aşaması güncelleme adayıdır. Başlık, haber adresi, özgün ajans ve kayıt kimliği yinelenen içeriklerin ayıklanmasına yardımcı olur.
+
+Doğrulama için tur başına en fazla üç konu araması yapılır. Yalnızca kayıtlı yayıncılardan gelen ek sonuçlar teyit amacıyla kullanılır. Merkez bankası ve karar yönü birlikte karşılaştırılır. Tahminler ve karşıt kararlar teyit yerine geçmez.
