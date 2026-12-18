@@ -1,6 +1,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
 const code=fs.readFileSync(__dirname+'/telegram.gs','utf8');
 const env={Utilities:{base64EncodeWebSafe:x=>x,computeDigest:(_,x)=>require('node:crypto').createHash('sha256').update(x).digest('hex'),DigestAlgorithm:{SHA_256:1}}};
+env.PropertiesService={getScriptProperties:()=>({getProperty:()=>null})};
 vm.createContext(env);vm.runInContext(code,env);
 const {clock,eligible,effect,combine,pack,message,important}=env;
 const time=t=>Date.parse('2026-12-15T'+t+'+03:00');
@@ -312,3 +313,33 @@ assert.equal(batches,3);
 env.save('PN_SECOND',{name:'@changed',id:'-33'});
 assert.deepEqual([...env.destinations()],['-1']);
 console.log('İki grup, aynı içerik, tek toplu gönderim, kısmi hata ve kimlik kilidi geçti.');
+const mockRules=[
+ ['offer','law',2,5,1,'TBMM','teklif+sunuldu','','BIST 100'],
+ ['accepted','law',2,6,3,'TBMM','kabul+edildi','','BIST 100'],
+ ['low','low',1,0,0,'TBMM','balina','',''],
+ ['network','sol',2,5,3,'Solana','kesinti','','SOLUSD']
+];
+env.save('SCAN_RULES_0',mockRules);cache.SCAN_SKIP='sponsorlu|reklam';
+vm.runInContext('compiledScan=undefined',env);
+const first33={title:'Enerji piyasası kanun teklifi sunuldu',text:'TBMM gündeminde',date:now-95*60000,url:'https://www.dunya.com/a?utm_source=test',source:'Dünya'};
+const next33={...first33,title:'Enerji piyasası kanun teklifi kabul edildi',date:now};
+assert.equal(env.scanRule(first33).code,'offer');
+assert.equal(env.important({...first33,text:'TBMM balina'}),0);
+assert.equal(env.important({...first33,text:'TBMM sponsorlu'}),0);
+assert.equal(env.linkKey('https://a.com/n?id=4&utm_source=q#x'),'https://a.com/n?id=4');
+assert.equal(env.maxNewsAge(first33),10800000);
+env.rememberStory(first33,now);
+assert.equal(env.storyStatus(next33,env.read('STORIES',[])),'update');
+assert.equal(env.storyStatus({...first33,url:'https://www.dunya.com/a'},env.read('STORIES',[])),'repeat');
+const sol33={title:'Solana ağında kesinti yaşandı',date:now-60*60000,url:'https://coin-turk.com/sol',source:'CoinTürk',text:''};
+const other33={...sol33,url:'https://koinbulteni.com/sol',source:'Koin Bülteni'};
+assert(!env.verified({...sol33,by:'Reuters'},[{...other33,by:'Reuters'}]));
+assert(!env.verified(sol33,[sol33]));
+const approved33=env.article(sol33,2,true,[sol33,other33],now);
+assert(approved33&&env.publicReady(approved33)&&approved33.rows[0][0]==='SOLUSD');
+env.save('POOL',[]);
+const pool33=env.scanPool(now,[sol33,other33,{...sol33,url:sol33.url+'?utm_medium=test'},{...first33,date:now-181*60000}],true);
+assert.equal(pool33.rows.length,2);assert.equal(pool33.ready.length,2);
+assert.equal(env.maxNewsAge(tanker),45*60000);
+assert.equal(env.rssItems('<feed><entry><id>u</id><content>haber</content><a10:updated>2026-12-17</a10:updated></entry></feed>')[0].content,'haber');
+console.log('Özet, aşama, güven, tekil haber, teyit, yaş sınırı ve ajans kontrolleri geçti.');

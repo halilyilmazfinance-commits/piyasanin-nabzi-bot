@@ -1,4 +1,4 @@
-# Piyasanın Nabzı • Telegram 3.2
+# Piyasanın Nabzı • Telegram 3.3
 
 Canlı yayıncı Apps Script Code.gs dosyasında telegram.gs, banners.gs ve artwork.gs dosyalarının birleşimidir. Üç dosya aynı projede ayrı olarak da kullanılabilir. GitHub Actions test çalıştırır. Python örnekleri ayrı prototiptir. Depodaki değişiklikler Drive’a otomatik geçmez.
 
@@ -57,3 +57,11 @@ Diğer izlenen ürünler, Türkiye, ABD, Euro Bölgesi, Almanya ve İngiltere i�
 Özel projede configurePair_(ikinciGrupAdi, true) iki grubun kimliklerini ve botun yönetici durumunu doğrular, ikinci adı ve kimliği PN_SECOND özelliğine kaydeder. GrupKontrol gönderim yapmadan iki yetkiyi denetler. Ana grup ve özel yönetici bildirimleri değişmez. PN_SECOND kaldırılırsa yalnız ana grup kullanılır.
 
 Aynı görsel, açıklama ve düğmeler tek fetchAll çağrısıyla paralel iletilir. Telegram teslim zamanları farklı olabilir. LAST_CARD.sent başarıyla yanıt veren grupların mesaj numaralarını saklar. Kısmi veya belirsiz teslimde tekrar gönderim yapılmaz. Haber sayacı içerik başına bir kez işler.
+
+## 3.3 • Güncel haber taraması
+
+50 farklı yayıncı hedefi ve yedek turları korunur. Ek Türkçe ekonomi, dünya, enerji ve kripto akışları aynı yayıncının ikinci teyidi sayılmaz. BACKUP.ok okunabilen ana kaynakları, recent45 ve recent180 ilgili sürede içerik veren yayıncı gruplarını sayar. TaramaKontrol gruba mesaj göndermeden aday ve teyit sayılarını raporlar.
+
+Canlı ayarlar özel proje özelliklerinde tutulur. SCAN_RULES_0 ile SCAN_RULES_3 birer JSON dizisidir. Her kayıt sırasıyla kod, olay grubu, yıldız, kapsam, aşama, kurum, olay ifadeleri, hariç tutulan ifadeler ve ürünleri taşır. SCAN_SKIP ortak dışlamaları içerir. Kurulum başka hesaba taşınırsa bu beş özel ayar ayrıca taşınmalıdır. Ayarlar yoksa temel sınıflandırıcı çalışır.
+
+Önemli kural eşleşmeleri en fazla üç saat değerlendirilir. Hisse ve acil petrol olaylarında 45 dakika sınırı korunur. Yayın öncesi kaynak teyidi, karşıt bilgi denetimi, yayın aralığı ve günlük kotalar geçerlidir. Yeni rakam ve ileri karar aşaması güncelleme adayıdır. Başlık, haber adresi, özgün ajans ve kayıt kimliği yinelenen içeriklerin ayıklanmasına yardımcı olur.
