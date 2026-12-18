@@ -1,4 +1,4 @@
-# Piyasanın Nabzı • Telegram 2.9
+# Piyasanın Nabzı • Telegram 3.2
 
 Canlı yayıncı Apps Script Code.gs dosyasında telegram.gs, banners.gs ve artwork.gs dosyalarının birleşimidir. Üç dosya aynı projede ayrı olarak da kullanılabilir. GitHub Actions test çalıştırır. Python örnekleri ayrı prototiptir. Depodaki değişiklikler Drive’a otomatik geçmez.
 
@@ -51,3 +51,9 @@ Her turda 50 farklı yayıncıya ek olarak AA, TRT Haber ve NTV dünya akışlar
 Tek görselde BIST 100, Nasdaq Composite, DAX 40, WTI vadeli ve Bitcoin için güncel ölçüm, önceki kapanışa göre değişim, gün içindeki 5 dakikalık kapanışların aralığı ve koşullu etkiler gösterilir. BIST ve DAX için aynı günün en fazla 4 saatlik, diğer üçü için en fazla 25 dakikalık ölçümleri kabul edilir. Eksikler varsa beş dakika sonra yeniden denenir. En az bir ana piyasa gerekir. Kapalı piyasalarda eski günün fiyatı kullanılmaz.
 
 Diğer izlenen ürünler, Türkiye, ABD, Euro Bölgesi, Almanya ve İngiltere için iki ve üç yıldızlı gerçekleşmeler, beklentiler ve botun gün içinde gönderdiği en önemli dört haber eklenir. DAY_NOTES kaydı yalnızca başarılı haber gönderimlerinden oluşur. AksamKontrol gönderim yapmadan rapor üretir.
+
+## İki gruba yayın
+
+Özel projede configurePair_(ikinciGrupAdi, true) iki grubun kimliklerini ve botun yönetici durumunu doğrular, ikinci adı ve kimliği PN_SECOND özelliğine kaydeder. GrupKontrol gönderim yapmadan iki yetkiyi denetler. Ana grup ve özel yönetici bildirimleri değişmez. PN_SECOND kaldırılırsa yalnız ana grup kullanılır.
+
+Aynı görsel, açıklama ve düğmeler tek fetchAll çağrısıyla paralel iletilir. Telegram teslim zamanları farklı olabilir. LAST_CARD.sent başarıyla yanıt veren grupların mesaj numaralarını saklar. Kısmi veya belirsiz teslimde tekrar gönderim yapılmaz. Haber sayacı içerik başına bir kez işler.

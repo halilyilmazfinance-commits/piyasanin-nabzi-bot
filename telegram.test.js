@@ -25,7 +25,7 @@ env.prices=()=>({});let now=time('09:00'),out=[];
 env.PropertiesService={getScriptProperties:()=>p};env.LockService={getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})};
 env.Date=class extends Date{static now(){return now}};
 env.tg=(k,v)=>k==='getChat'?{username:'test',type:'supergroup',id:-1}:out.push(v);
-const renderLive=env.renderBulletin;env.renderBulletin=()=>({png:true});env.sendCard=q=>{out.push(q);return {message_id:out.length}};
+const renderLive=env.renderBulletin;env.renderBulletin=()=>({png:true});const realBatch=env.sendBatch;env.sendBatch=(ids,q)=>ids.map(id=>{out.push({...q,chat_id:id});return {id,message_id:out.length}});
 env.calendar=()=>[];env.pull=()=>['https://www.aa.com.tr/a','https://www.dunya.com/a'].map((url,i)=>({title:'Petrol piyasasında üretim değişikliğinin etkisi '+now,source:i?'Dünya':'AA',url,date:now,text:''}));
 env.Yayin();env.Yayin();assert.equal(out.length,0);
 now=time('10:02');env.calendar=()=>[{...e,time:new Date(now).toISOString()}];env.Yayin();env.Yayin();assert.equal(out.length,1);
@@ -235,7 +235,7 @@ assert(env.message(eveningCard).includes('Sırada'));
 const eveningPng=Buffer.from(renderLive(eveningCard,eveningSet).getBytes());
 assert(eveningPng.length>40000&&!eveningPng.equals(amPng));
 let checks=[];
-env.deliver=a=>checks.push(a);
+const realDeliver=env.deliver;env.deliver=a=>checks.push(a);
 env.bulletinQuotes=()=>({...eveningSet,EURTRY:undefined});
 env.eveningQuotes=(_,q)=>q;
 env.edition(time('17:00'),[],priceSet);env.edition(pm,[],priceSet);assert.equal(checks.length,0);
@@ -287,3 +287,28 @@ assert(!message(released).includes('Veri için hazır mısınız?'));
 assert(env.publicReady(released));
 const resultPng=Buffer.from(renderLive(released,{}).getBytes());assert(resultPng.length>40000);
 console.log('Yaklaşan veri ve açıklanan sonuç başlıkları geçti.');
+now=pm;
+env.tg=(m,v)=>m==='getChat'?{id:v.chat_id==='@test'?-1:-2,username:v.chat_id.slice(1),type:'supergroup'}:m==='getMe'?{id:14}:{status:'administrator'};
+env.ScriptApp={getProjectTriggers:()=>[]};
+env.configurePair_('@other',true);
+assert.deepEqual([...env.destinations()],['-1','-2']);
+cache.PN_TOKEN='1:fake';
+env.sendBatch=realBatch;
+let batches=0,denied='';
+env.UrlFetchApp={fetchAll:req=>{
+  batches++;assert.equal(req.length,2);
+  assert.equal(req[0].payload.photo,req[1].payload.photo);
+  assert.equal(req[0].payload.caption,req[1].payload.caption);
+  assert.equal(req[0].payload.reply_markup,req[1].payload.reply_markup);
+  return req.map(({payload:{chat_id:id}},i)=>({getContentText:()=>JSON.stringify({ok:id!==denied,result:{chat:{id:+id},message_id:11+i,photo:[{}]}})}))
+}};
+for(const id of ['','-1','-2']){
+  denied=id;
+  const c={...eveningCard,keys:['spair'+id]};
+  assert(realDeliver(c));assert(!realDeliver(c));
+  assert.equal(env.read('LAST_CARD',{}).sent.length,id?1:2);
+}
+assert.equal(batches,3);
+env.save('PN_SECOND',{name:'@changed',id:'-33'});
+assert.deepEqual([...env.destinations()],['-1']);
+console.log('İki grup, aynı içerik, tek toplu gönderim, kısmi hata ve kimlik kilidi geçti.');

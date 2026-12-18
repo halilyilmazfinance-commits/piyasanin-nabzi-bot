@@ -43,15 +43,48 @@ function tg(method,v){
   if(!r.ok)throw Error('Telegram');
   return r.result;
 }
-function target(){
-  const p=props(),name=p.getProperty('PN_CHAT_ID')||'';if(!name)throw Error('PN_CHAT_ID eksik');
+// The second destination is configured only after both memberships are checked.
+function groupInfo(name,locked){
+  if(!/^@[a-zA-Z0-9_]+$/.test(name||''))throw Error('Grup adı eksik');
   const c=tg('getChat',{chat_id:name});
   if(!['group','supergroup'].includes(c.type)||!/^-[0-9]+$/.test(String(c.id))||
     ![c.username].concat(c.active_usernames||[]).some(x=>x&&'@'+x.toLowerCase()===name.toLowerCase()))throw Error('Grup eşleşmedi');
-  const id=String(c.id),locked=p.getProperty('PINNED');
+  const id=String(c.id);
   if(locked&&id!==locked)throw Error('Grup kimliği değişti');
+  return {id,name}
+}
+function target(){
+  const p=props(),locked=p.getProperty('PINNED'),id=groupInfo(p.getProperty('PN_CHAT_ID'),locked).id;
   if(!locked)p.setProperty('PINNED',id);
-  return id;
+  return id
+}
+function configurePair_(name,enable){
+  const p=props(),bot=tg('getMe',{}),first=groupInfo(p.getProperty('PN_CHAT_ID'),p.getProperty('PINNED'));
+  const prior=read('PN_SECOND',null);
+  const second=groupInfo(name,prior&&prior.id);
+  if(first.id===second.id)throw Error('Aynı grup iki kez eklenemez');
+  const groups=[first,second].map(g=>({name:g.name,status:tg('getChatMember',{chat_id:g.id,user_id:bot.id}).status}));
+  console.log(JSON.stringify({bot:bot.username,groups,active:p.getProperty('ACTIVE'),trigger:ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='Yayin')}));
+  if(!groups.every(g=>g.status==='administrator'))throw Error('İki grupta da bot yönetici olmalı');
+  if(enable)p.setProperties({PINNED:first.id,PN_SECOND:JSON.stringify(second)});
+  console.log('Etkin grup sayısı '+(p.getProperty('PN_SECOND')?2:1))
+}
+function GrupKontrol(){
+  const second=read('PN_SECOND',null);
+  if(!second)throw Error('İkinci grup tanımlı değil');
+  configurePair_(second.name,false)
+}
+function destinations(){
+  const ids=[];
+  try{ids.push(target())}catch(_){console.warn('Ana grup doğrulanamadı')}
+  try{
+    const other=read('PN_SECOND',null);
+    if(other&&other.id&&other.id!==props().getProperty('PINNED')){
+      const id=groupInfo(other.name,other.id).id;
+      if(!ids.includes(id))ids.push(id)
+    }
+  }catch(_){console.warn('İkinci grup doğrulanamadı')}
+  return ids
 }
 function gemini(prompt,check=false){
   const p=props(),key=p.getProperty('PN_GEMINI_KEY');
@@ -709,7 +742,8 @@ function deliver(a,quotes={}){
   if(!clock(now).open)return false;
   if(a.reviewedAt&&(a.reviewedAt>now||now-a.reviewedAt>45*MIN))return false;
   if(!publicReady(a)||a.keys.some(k=>p.getProperty(k))||p.getProperty('ACTIVE')!=='yes')return false;
-  const id=target(),q={chat_id:id},txt=message(a);
+  const ids=destinations(),q={},txt=message(a);
+  if(!ids.length){alertAdmin('Yayın grupları doğrulanamadı.');return false}
   if(a.poll){
     q.question=a.title;q.options=a.poll.map(text=>({text}));q.is_anonymous=true
   }else{
@@ -727,16 +761,20 @@ function deliver(a,quotes={}){
     if(a.keys[0][0]==='n'&&!recordNews(a,Date.now(),p,marks))return false;
     p.setProperties(marks);
   }finally{guard.releaseLock()}
-  let reply;
-  try{
-    if(!clock(Date.now()).open)return false;
-    reply=a.poll?tg('sendPoll',q):sendCard(q);
-  }catch(_){p.setProperty('CHECK_DELIVERY',String(now));alertAdmin('Teslim belirsiz. Son gönderiyi kontrol edin.');return false}
+  if(!clock(Date.now()).open)return false;
+  let sent=[];
+  try{sent=sendBatch(ids,q,!!a.poll)}catch(_){console.warn('Toplu gönderim yanıtı alınamadı')}
+  if(sent.length!==(p.getProperty('PN_SECOND')?2:1)){
+    p.setProperty('CHECK_DELIVERY',String(now));
+    alertAdmin('Teslim doğrulanamadı. '+(sent.some(r=>r.id===p.getProperty('PINNED'))?'İkinci grubu':sent.length?'Ana grubu':'Yayın gruplarını')+' kontrol edin.');
+  }
+  if(!sent.length)return false;
   p.setProperty('LAST_SENT',String(now));
-  if(!a.poll&&reply.message_id)save('LAST_CARD',{id:reply.message_id,when:now,title:a.title,url:a.link,rows:a.rows});
+  const primary=sent.find(r=>r.id===p.getProperty('PINNED'));
+  if(!a.poll)save('LAST_CARD',{id:primary?primary.message_id:null,sent,when:now,title:a.title,url:a.link,rows:a.rows});
   if(a.digest)return true;
   if(a.keys[0][0]==='n')try{rememberNews(now,a)}catch(_){console.warn('Gün özeti kaydedilemedi')}
-  if(a.poll&&reply.message_id)save('POLL',[now,reply.message_id,a.poll]);
+  if(a.poll)save('POLL',[now,sent,a.poll]);
   const w=read('WATCH',[]);
   for(const [ticker,d] of a.rows){
     const name=proxy[ticker]||ticker;
@@ -921,11 +959,16 @@ function editionCheck(slot){
 }
 function pollReview(now){
   const poll=read('POLL',null);if(!poll||now-poll[0]<6*3600000)return;
-  try{
-    const r=tg('stopPoll',{chat_id:target(),message_id:poll[1]}),v=read('VOTES',{});
-    for(const o of r.options)v[o.text]=(v[o.text]||0)+o.voter_count;
-    save('VOTES',v);props().deleteProperty('POLL')
-  }catch(_){alertAdmin('Anket sonucu alınamadı.')}
+  const pending=Array.isArray(poll[1])?poll[1]:[{id:target(),message_id:poll[1]}],failed=[];
+  for(const item of pending){
+    try{
+      const r=tg('stopPoll',{chat_id:item.id,message_id:item.message_id}),v=read('VOTES',{});
+      for(const o of r.options)v[o.text]=(v[o.text]||0)+o.voter_count;
+      save('VOTES',v)
+    }catch(_){failed.push(item)}
+  }
+  if(failed.length){save('POLL',[poll[0],failed,poll[2]]);alertAdmin('Anket sonucu alınamadı.')}
+  else props().deleteProperty('POLL')
 }
 function Yayin(){
   const p=props();if(p.getProperty('ACTIVE')!=='yes')return;
@@ -1484,10 +1527,24 @@ function renderBulletin(a,q){
   if(blob.getBytes().length<4500)throw Error('eksik görsel');
   return blob
 }
-function sendCard(q){
-  const r=UrlFetchApp.fetch('https://api.telegram.org/bot'+props().getProperty('PN_TOKEN').trim()+'/sendPhoto',{method:'post',payload:q,muteHttpExceptions:true,followRedirects:false});
-  const j=JSON.parse(r.getContentText());if(!j.ok||!j.result.message_id||!j.result.photo)throw Error('teslim');
-  return j.result
+function sendBatch(ids,q,poll){
+  const token=props().getProperty('PN_TOKEN').trim();
+  if(!/^\d+:[A-Za-z0-9_-]+$/.test(token))throw Error('Token biçimi');
+  const url='https://api.telegram.org/bot'+token+(poll?'/sendPoll':'/sendPhoto');
+  const requests=ids.map(chat_id=>{
+    const payload={...q,chat_id};
+    return {url,method:'post',muteHttpExceptions:true,followRedirects:false,timeoutSeconds:15,
+      ...(poll?{contentType:'application/json',payload:JSON.stringify(payload)}:{payload})}
+  });
+  // Never retry a batch when transport failure leaves delivery uncertain.
+  const responses=UrlFetchApp.fetchAll(requests),sent=[];
+  ids.forEach((id,i)=>{
+    try{
+      const j=JSON.parse(responses[i].getContentText()),r=j.result;
+      if(j.ok&&r.message_id&&String(r.chat.id)===id&&(poll?r.poll:r.photo))sent.push({id,message_id:r.message_id});
+    }catch(_){}
+  });
+  return sent
 }
 function cardExample(now){
   const x={title:'Kredi ve KMH limitlerinde zorunlu karşılık kararı! TCMB süreyi uzattı: İşte yeni tarih...',source:'Sabah Ekonomi',url:'https://www.sabah.com.tr/ekonomi/kredi-ve-kmh-limitlerinde-zorunlu-karsilik-karari-tcmb-sureyi-uzatti-iste-yeni-tarih-7723059',date:now,text:''};
