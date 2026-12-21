@@ -67,3 +67,7 @@ Canlı ayarlar özel proje özelliklerinde tutulur. SCAN_RULES_0 ile SCAN_RULES_
 Önemli kural eşleşmeleri en fazla üç saat değerlendirilir. Hisse ve acil petrol olaylarında 45 dakika sınırı korunur. Yayın öncesi kaynak teyidi, karşıt bilgi denetimi, yayın aralığı ve günlük kotalar geçerlidir. Yeni rakam ve ileri karar aşaması güncelleme adayıdır. Başlık, haber adresi, özgün ajans ve kayıt kimliği yinelenen içeriklerin ayıklanmasına yardımcı olur.
 
 Doğrulama için tur başına en fazla üç konu araması yapılır. Yalnızca kayıtlı yayıncılardan gelen ek sonuçlar teyit amacıyla kullanılır. Merkez bankası ve karar yönü birlikte karşılaştırılır. Tahminler ve karşıt kararlar teyit yerine geçmez.
+
+## Üçüncü hedef olarak kanal
+
+Özel projede configureChannel_ işlevine kanalın @kullanıcıadı verilir. PN_CHANNEL kanal adı ve sabit sayısal kimliğini saklar. KanalKontrol gönderim yapmadan yönetici yetkisini, paylaşım iznini ve hedef sayısını kontrol eder. Kimlik veya izin uyuşmazlığında kanal atlanır, grup yayınları sürer. PN_CHANNEL kaldırılırsa iki gruba dönülür.

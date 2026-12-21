@@ -74,6 +74,33 @@ function GrupKontrol(){
   if(!second)throw Error('İkinci grup tanımlı değil');
   configurePair_(second.name,false)
 }
+function channelAccess_(name,locked){
+  if(!/^@[a-z0-9_]{5,32}$/i.test(name||''))throw Error('Kanal adı geçersiz');
+  const c=tg('getChat',{chat_id:name}),id=String(c.id);
+  if(c.type!=='channel'||!/^-[0-9]+$/.test(id)||
+     ![c.username].concat(c.active_usernames||[]).some(n=>n&&'@'+n.toLowerCase()===name.toLowerCase()))throw Error('Kanal eşleşmedi');
+  if(locked&&locked!==id)throw Error('Kanal kimliği değişti');
+  const bot=tg('getMe',{});
+  let status='unknown',allowed=false;
+  try{
+    const m=tg('getChatMember',{chat_id:id,user_id:bot.id});
+    status=m.status;
+    allowed=m.status==='administrator'&&m.can_post_messages===true
+  }catch(_){console.warn('Kanal üyeliği doğrulanamadı')}
+  return {name,id,bot:bot.username,status,allowed}
+}
+function configureChannel_(name){
+  const p=props(),prior=read('PN_CHANNEL',null),info=channelAccess_(name,prior&&prior.id);
+  if(info.id===p.getProperty('PINNED')||info.id===read('PN_SECOND',{}).id)throw Error('Hedef zaten kayıtlı');
+  save('PN_CHANNEL',{name:info.name,id:info.id});
+  console.log(JSON.stringify({name,bot:info.bot,status:info.status,allowed:info.allowed}))
+}
+function KanalKontrol(){
+  const c=read('PN_CHANNEL',null);
+  if(!c||!c.id)throw Error('Kanal tanımlı değil');
+  const info=channelAccess_(c.name,c.id);
+  console.log(JSON.stringify({name:c.name,bot:info.bot,status:info.status,allowed:info.allowed,targets:destinations().length,active:props().getProperty('ACTIVE'),trigger:ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='Yayin')}));
+}
 function destinations(){
   const ids=[];
   try{ids.push(target())}catch(_){console.warn('Ana grup doğrulanamadı')}
@@ -84,6 +111,10 @@ function destinations(){
       if(!ids.includes(id))ids.push(id)
     }
   }catch(_){console.warn('İkinci grup doğrulanamadı')}
+  try{
+    const c=read('PN_CHANNEL',null);
+    if(c&&c.id&&!ids.includes(c.id)&&channelAccess_(c.name,c.id).allowed)ids.push(c.id)
+  }catch(_){console.warn('Kanal doğrulanamadı')}
   return ids
 }
 function gemini(prompt,check=false){
@@ -971,9 +1002,16 @@ function deliver(a,quotes={}){
   if(!clock(Date.now()).open)return false;
   let sent=[];
   try{sent=sendBatch(ids,q,!!a.poll)}catch(_){console.warn('Toplu gönderim yanıtı alınamadı')}
-  if(sent.length!==(p.getProperty('PN_SECOND')?2:1)){
+  const expected=1+Number(!!p.getProperty('PN_SECOND'))+Number(!!p.getProperty('PN_CHANNEL'));
+  if(sent.length!==expected){
     p.setProperty('CHECK_DELIVERY',String(now));
-    alertAdmin('Teslim doğrulanamadı. '+(sent.some(r=>r.id===p.getProperty('PINNED'))?'İkinci grubu':sent.length?'Ana grubu':'Yayın gruplarını')+' kontrol edin.');
+    const missing=[];
+    if(!sent.some(r=>r.id===p.getProperty('PINNED')))missing.push('ana grup');
+    for(const [key,label] of [['PN_SECOND','ikinci grup'],['PN_CHANNEL','kanal']]){
+      if(!p.getProperty(key))continue;
+      try{if(!sent.some(r=>r.id===read(key,{}).id))missing.push(label)}catch(_){missing.push(label)}
+    }
+    alertAdmin('Teslim doğrulanamadı. Kontrol edilecek hedefler • '+missing.join(', '));
   }
   if(!sent.length)return false;
   p.setProperty('LAST_SENT',String(now));

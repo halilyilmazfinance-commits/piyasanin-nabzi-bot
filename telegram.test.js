@@ -351,3 +351,31 @@ assert.equal(env.important({title:'UBS BoE faiz artırımı bekliyor'}),0);
 assert(env.publicReady(env.article(rate33,2,true,[rate33,hold33],now)));
 assert.equal(env.scanPool(now,[{...rate33,confirmation:true}]).ready.filter(x=>x.url===rate33.url).length,0);
 console.log('Faiz kararı, farklı ülkeler, beklenti ve teyit ayrımı geçti.');
+env.save('PN_SECOND',{name:'@other',id:'-2'});
+const groupMock=env.tg;
+let canPost=false,channelId=-3;
+env.tg=(m,v)=>m==='getChat'&&v.chat_id==='@samplechannel'?{username:'SampleChannel',type:'channel',id:channelId}:m==='getChatMember'&&v.chat_id==='-3'?{status:'administrator',can_post_messages:canPost}:groupMock(m,v);
+assert.throws(()=>env.configureChannel_('@other'));
+env.configureChannel_('@samplechannel');
+assert.deepEqual([...env.destinations()],['-1','-2']);
+canPost=true;
+assert.deepEqual([...env.destinations()],['-1','-2','-3']);
+channelId=-4;
+assert.deepEqual([...env.destinations()],['-1','-2']);
+assert.throws(()=>env.configureChannel_('@samplechannel'));
+channelId=-3;
+let calls3=0;
+env.UrlFetchApp.fetchAll=req=>{
+  calls3++;
+  assert.deepEqual(Array.from(req,r=>r.payload.chat_id),['-1','-2','-3']);
+  for(const r of req)for(const k of ['photo','caption','reply_markup'])assert.equal(r.payload[k],req[0].payload[k]);
+  return req.map(({payload:{chat_id:id}},i)=>({getContentText:()=>JSON.stringify({ok:denied!==id,result:{chat:{id:+id},message_id:100+i,photo:[{}]}})}))
+};
+for(const id of ['','-1','-2','-3']){
+  denied=id;
+  const testCard={...eveningCard,keys:['sall'+id]};
+  assert(realDeliver(testCard));assert(!realDeliver(testCard));
+  assert.equal(env.read('LAST_CARD',{}).sent.length,id?2:3)
+}
+assert.equal(calls3,4);
+console.log('İki grup ve kanal, izin, kimlik kilidi, kısmi hata ve tekrar koruması geçti.');
