@@ -14,7 +14,7 @@ Doğrudan RSS ve yayıncı alanına göre filtrelenmiş Google Haberler RSS kull
 
 TSİ 10.00 ve 20.30 bültenleri için 25 dakika telafi süresi vardır. Yeterli veri yoksa yayın atlanır. THYAO, ASELS, TUPRS ve AKBNK arasından son ölçümü en fazla 10 dakika önce olan iki hisseye öncelik verilir. Otomatik anket ve radar kapalıdır. Takip sonuçları yalnızca istatistiklere gider.
 
-TSİ 09.00–22.00 arasında günde yeterli haber varsa 4–6 seçilmiş haber hedeflenir. Bunlardan en fazla üçü BIST şirket haberleri dışında olabilir. Uygun haber yoksa kontenjan boş kalır. Olağan haberler son gönderiden en az 95 dakika sonra ve bir sonraki bültenden en az 95 dakika önce yayımlanır. Aynı şirkette aynı olay türü gün içinde tekrarlanmaz. İki ve üç yıldızlı takvim açıklamaları ve doğrulanmış istisnai olaylar sayı ve sıklık sınırlarından muaftır. Tüm grup gönderileri için 09.00 ve 22.00 dakikaları dahildir. 22.01–08.59 arasında kritik haberler ve veri sonuçları dahil gruba yayın yapılmaz. Arka planda tarama ve özel yönetici uyarıları sürer. AkisKontrol gönderim yapmadan ayarları ve sayaçları gösterir.
+TSİ 09.00–22.00 arasında günde yeterli haber varsa 4–6 seçilmiş haber hedeflenir. Bunlardan en fazla üçü BIST şirket haberleri dışında olabilir. Uygun haber yoksa kontenjan boş kalır. Olağan haberler önceki haberden en az 95 dakika sonra, diğer gönderilerden en az 20 dakika sonra ve bir sonraki bültenden en az 20 dakika önce yayımlanır. Aynı şirkette aynı olay türü gün içinde tekrarlanmaz. İki ve üç yıldızlı takvim açıklamaları ve doğrulanmış istisnai olaylar sayı ve sıklık sınırlarından muaftır. Tüm grup gönderileri için 09.00 ve 22.00 dakikaları dahildir. 22.01–08.59 arasında kritik haberler ve veri sonuçları dahil gruba yayın yapılmaz. Arka planda tarama ve özel yönetici uyarıları sürer. AkisKontrol gönderim yapmadan ayarları ve sayaçları gösterir.
 
 Fiyatlar gecikmeli olabilir. Vadeli kontratlar spot yerine etiketlenmez. Kartlar yerel PNG çizicisiyle üretilir. PNG doğrulanamazsa gönderim engellenir.
 
@@ -64,10 +64,12 @@ Aynı görsel, açıklama ve düğmeler tek fetchAll çağrısıyla paralel ilet
 
 Canlı ayarlar özel proje özelliklerinde tutulur. SCAN_RULES_0 ile SCAN_RULES_3 birer JSON dizisidir. Her kayıt sırasıyla kod, olay grubu, yıldız, kapsam, aşama, kurum, olay ifadeleri, hariç tutulan ifadeler ve ürünleri taşır. SCAN_SKIP ortak dışlamaları içerir. Kurulum başka hesaba taşınırsa bu beş özel ayar ayrıca taşınmalıdır. Ayarlar yoksa temel sınıflandırıcı çalışır.
 
-Önemli kural eşleşmeleri en fazla üç saat değerlendirilir. Hisse ve acil petrol olaylarında 45 dakika sınırı korunur. Yayın öncesi kaynak teyidi, karşıt bilgi denetimi, yayın aralığı ve günlük kotalar geçerlidir. Yeni rakam ve ileri karar aşaması güncelleme adayıdır. Başlık, haber adresi, özgün ajans ve kayıt kimliği yinelenen içeriklerin ayıklanmasına yardımcı olur.
+Önemli kural eşleşmeleri en fazla üç saat değerlendirilir. Hisse haberleri ve BIST 100 ile Nasdaq açılış ve kapanışları 90 dakika değerlendirilir. Acil petrol olaylarında sınır 45 dakikadır. Yayın öncesi kaynak teyidi, karşıt bilgi denetimi, yayın aralığı ve günlük kotalar geçerlidir. Yeni rakam ve ileri karar aşaması güncelleme adayıdır. Başlık, haber adresi, özgün ajans ve kayıt kimliği yinelenen içeriklerin ayıklanmasına yardımcı olur.
 
 Doğrulama için tur başına en fazla üç konu araması yapılır. Yalnızca kayıtlı yayıncılardan gelen ek sonuçlar teyit amacıyla kullanılır. Merkez bankası ve karar yönü birlikte karşılaştırılır. Tahminler ve karşıt kararlar teyit yerine geçmez.
 
 ## Üçüncü hedef olarak kanal
 
 Özel projede configureChannel_ işlevine kanalın @kullanıcıadı verilir. PN_CHANNEL kanal adı ve sabit sayısal kimliğini saklar. KanalKontrol gönderim yapmadan yönetici yetkisini, paylaşım iznini ve hedef sayısını kontrol eder. Kimlik veya izin uyuşmazlığında kanal atlanır, grup yayınları sürer. PN_CHANNEL kaldırılırsa iki gruba dönülür.
+
+YayinDurumu gönderim yapmadan son taramayı, son teslimi ve yayın saatlerindeki son taramanın eleme nedenlerini gösterir. Borsa açılış ve kapanışında iki bağımsız yayında endeks, seans aşaması ve yön eşleşmelidir. Sayısal değişim içeren başlık için rakamların da eşleşmesi gerekir.

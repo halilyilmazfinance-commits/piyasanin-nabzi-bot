@@ -288,6 +288,8 @@ function sameStory(x,y){
 function storyStatus(x,history){
   const r=scanRule(x),key=hash(linkKey(x.url)),guid=x.guid&&hash(owner(x)+'|'+x.guid);
   for(const y of history){
+    const phase=sessionFact(fold(x.title));
+    if(phase&&phase===sessionFact(fold(y.title))&&clock(x.date).day===clock(y.date).day)return 'repeat';
     const exact=key===y.key||guid&&guid===y.guid;
     if(!exact&&!(r&&r.group===y.group&&sameStory(x,{title:y.title,_match:y})))continue;
     if(!r||r.group!==y.group)return 'repeat';
@@ -333,7 +335,21 @@ function scanPool(now,all,commit=false){
   }
   return {rows,ready,history}
 }
-function maxNewsAge(x){return scanRule(x)?.stars>=2&&!oilEvent(fold(x.title))&&!equity(fold(x.title))?180*MIN:45*MIN}
+function maxNewsAge(x){
+  const t=fold(x.title);
+  if(oilEvent(t)||/opec|devre kesici|islemler durduruldu/.test(t))return 45*MIN;
+  if(equity(t)||sessionFact(t))return 90*MIN;
+  return scanRule(x)?.stars>=2?180*MIN:localEconomy(t)?90*MIN:45*MIN
+}
+function sessionFact(t){
+  if(/iddia|bekle|tahmin|duzeltme|yalanla|yapmadi|olmadi|gecen|dun |vadeli|hafta|aylik|yillik|seans aras|ilk yari|gunun ilk|ogleden/.test(t))return '';
+  const index=/\b(bist ?100|borsa istanbul)\b/.test(t)?'bist':/\bnasdaq\b/.test(t)?'nasdaq':'';
+  if(!index||/bist ?(30|50)|banka endeksi|sanayi endeksi|nasdaq 100|dow jones|s p 500/.test(t))return '';
+  const start=/basladi|acildi|acilis yapti/.test(t),end=/tamamladi|kapatti|kapandi/.test(t);
+  const up=/yukselisle|artisla|pozitif|primle|deger kazanarak/.test(t),down=/dususle|kayipla|negatif|deger kaybederek|ekside/.test(t);
+  return start===end||up===down?'':index+(start?'-open':'-close')+(up?'-up':'-down')
+}
+function sessionNumbers(t){return fold(t).replace(/bist ?100/g,'bist').match(/\b\d+\b/g)||[]}
 function scanAnalysis(rule){
   const ticker=String(rule.products||'').split(',')[0].trim().replace('BIST Banka Endeksi','XBANK');
   const notes={
@@ -604,9 +620,11 @@ function batch(now){return uniqueFeeds(rankedFeeds(now,read('HEALTH',{})),50)}
 function seekConfirmation(now,rows){
   const queries=[],used=new Set();
   for(const x of rows.filter(x=>Number.isFinite(x.date)&&x.date<=now&&now-x.date<=maxNewsAge(x)&&selectNews(x)).sort((a,b)=>rankNews(b)-rankNews(a)||b.date-a.date)){
-    const r=scanRule(x),key=bankDecision(fold(x.title))||r?.group||words(x.title).slice(0,2).join(' ');
+    const t=fold(x.title),phase=sessionFact(t),stock=equity(t);
+    const r=scanRule(x),key=phase||(stock&&stock.k+'-'+stock.type)||bankDecision(t)||r?.group||words(x.title).slice(0,2).join(' ');
     if(!key||used.has(key)||verified(x,rows))continue;
-    const terms=words(x.title).filter(w=>!/^\d+$|^(yeni|icin|sonra|acikladi|geldi|karar|verdi|oldu)$/.test(w)).slice(0,4);
+    const terms=phase?[phase.startsWith('bist')?'Borsa İstanbul':'Nasdaq',phase.includes('open')?'başladı':'kapattı']:
+      [...new Set(t.split(' ').filter(w=>w.length>=4||/^(fed|ecb|btc|spk|kap|abd|wti|thy|tui|boe)$/.test(w)))].filter(w=>!/^\d+$|^(yeni|icin|sonra|acikladi|geldi|karar|verdi|oldu)$/.test(w)).slice(0,4);
     if(terms.length<2)continue;
     queries.push({url:'https://news.google.com/rss/search?q='+encodeURIComponent(terms.join(' ')+' when:1d')+'&hl=tr&gl=TR&ceid=TR:tr',timeoutSeconds:5,muteHttpExceptions:true,followRedirects:false});
     used.add(key);if(queries.length===3)break
@@ -718,7 +736,7 @@ function important(x){
   if(/bekleniyor|oncesi|ne zaman|aciklayacak|konusacak|olabilir|iddia|tahmin|tavsiye|analist|tahmini|hedef fiyat|tuy[o]|reklam|sponsor|garantili kazanc|firsat|listeledi|al sinyali|garanti(?! bbva| bankasi)|dogrulan|teyit|yapay zeka|editor notu|ekonomi okulu|canli izle|dolandirici link/.test(t)||/[<>@?]|https?:/i.test(x.title))return 0;
   if(/bekliyor|degerlendirecek|ongoruyor|tahmin|mujdesi|ayrintiya dikkat|olacagi|sinyali verdi|artirabilir|indirebilir|yalanla|gercek disi|iddialari reddetti/.test(t))return 0;
   if(oilEvent(t))return 3;
-  if(equity(t))return 2;
+  if(equity(t)||sessionFact(t))return 2;
   const rule=scanRule(x);
   if(rule&&rule.stars===1)return 0;
   if(rule&&/yalanla|iptal edildi|reddedildi|planliyor|beklentisi|gercek disi|yapmadi|olmadi|duzeltme/.test(t))return 0;
@@ -759,6 +777,15 @@ function verified(x,rows){
     if(attributed)return true;
     return rows.some(y=>y!==x&&owner(x)!==owner(y)&&x.source!==y.source&&(!agency(x)||agency(x)!==agency(y))&&(!x.guid||x.guid!==y.guid)&&important(y)&&
       oilMatch(x,y)&&nums.join()===((fold(y.title).match(/\b\d+\b/g))||[]).join())
+  }
+  const phase=sessionFact(t);
+  if(phase){
+    const nums=sessionNumbers(t);
+    return rows.some(y=>{
+      const u=fold(y.title);
+      return y!==x&&owner(x)!==owner(y)&&x.source!==y.source&&(!agency(x)||agency(x)!==agency(y))&&(!x.guid||x.guid!==y.guid)&&important(y)&&
+        Math.abs(x.date-y.date)<=45*MIN&&phase===sessionFact(u)&&(!nums.length||nums.join()===sessionNumbers(u).join())
+    })
   }
   const polarity=s=>bankDecision(s)||[ /artti|artir|yuksel|zam\b|onayla/.test(s),/dustu|azal|indir|gerile|reddet/.test(s),/degil|yalanla|iptal|bozul|olmadi/.test(s)].join();
   const stock=equity(t);
@@ -835,6 +862,11 @@ function evidence(x,pool,now){
   const input=pool.filter(y=>y&&y.date<=now&&now-y.date<=age&&/^https:\/\/[a-z0-9.-]+\//i.test(y.url));
   if(!verified(x,input))return false;
   const t=fold(x.title);
+  const phase=sessionFact(t);
+  if(phase&&input.some(y=>{
+    const v=sessionFact(fold(y.title));
+    return v&&v!==phase&&v.split('-').slice(0,2).join()===phase.split('-').slice(0,2).join()&&important(y)
+  }))return false;
   const decision=bankDecision(t);
   if(decision&&input.some(y=>{const v=bankDecision(fold(y.title));return v&&v!==decision&&v.split('-')[0]===decision.split('-')[0]&&important(y)}))return false;
   return !input.some(y=>y!==x&&similar(words(x.title),words(y.title))&&
@@ -1268,13 +1300,16 @@ function Yayin(){
     const denials=all.filter(x=>/yalanla|asilsiz|gercek disi|dogru degil|vurulmadi|saldiri yok|tatbikat/.test(fold(x.title))&&now-x.date<=45*MIN);
     if(denials.length)ready=ready.filter(x=>!oilEvent(fold(x.title))||!denials.some(y=>similar(words(x.title),words(y.title))||oilEvent(fold(x.title)).place==='hurmuz'&&/hurmuz/.test(fold(y.title))&&/tanker/.test(fold(y.title))));
 
+    if(!c.open)return;
+    const report={time:now,rows:pool.length,candidates:ready.length,expired:0,limit:0,repeat:0,unverified:0,draft:0,attempts:0,sent:0};
     let topics=read('TOPICS',[]).filter(t=>now-t[0]<10800000);
     let translations=0;for(const x of ready){
-      if(Date.now()-x.date>maxNewsAge(x))continue;
+      if(Date.now()-x.date>maxNewsAge(x)){report.expired++;continue}
       const changed=storyStatus(x,windowed.history)==='update';
       const level=important(x),w=words(x.title),score=selectNews(x);
-      if(!policy(Date.now(),score,read('NEWS_COUNT',{}),Number(p.getProperty('LAST_SENT')||0)))continue;
-      if(!level||seen['n'+hash(fold(x.title))]||!changed&&topics.some(t=>similar(w,t[1]))||!verified(x,pool))continue;
+      if(!level||seen['n'+hash(fold(x.title))]||!changed&&topics.some(t=>similar(w,t[1]))){report.repeat++;continue}
+      if(!evidence(x,pool,Date.now())){report.unverified++;continue}
+      if(!policy(Date.now(),score,read('NEWS_COUNT',{}),newsClock(p))){report.limit++;continue}
       const slot=normalSlot(now);
       if(level===1&&(!slot||p.getProperty(slot)))continue;
       if(++translations>1){if(!/[çğıöşüİĞŞÜÖÇ]/i.test(x.title))continue}
@@ -1287,10 +1322,14 @@ function Yayin(){
         }
       }
       if(a&&level===1){a.slot=slot;a.keys.push(slot)}
-      if(a&&deliver(a,a.rows.length&&!update?prices(now):q)){
+      if(!a){report.draft++;continue}
+      report.attempts++;
+      if(deliver(a,a.rows.length&&!update?prices(now):q)){
+        report.sent++;
         rememberStory(x,now);p.setProperty('LAST_EDITOR',a.section);topics.push([now,w]);save('TOPICS',topics.slice(-16));if(score!==100)break
       }
     }
+    save('SCAN_OPEN_REPORT',report)
   }catch(_){alertAdmin('Yayın döngüsünde hata oluştu.');throw Error('Yayın döngüsü')}
   finally{if(!released)lock.releaseLock()}
 }
@@ -1859,6 +1898,7 @@ function selectNews(x){
   if(/tanker|hurmuz|hormuz|kizil ?deniz/.test(t))return 0;
   if(/devre kesici.*(piyasa|endeks)|endekse bagli devre kesici|borsa istanbul.*islemler durduruldu|opec.*uretimi(ni)? (azaltti|artirdi|kisti)|ateskes.*(imzalandi|yururluge girdi)|hurmuz.*(kapandi|kapatildi)|acil faiz karari/.test(t))return 100;
   if(equity(t))return 90;
+  if(sessionFact(t))return 83;
   if(localEconomy(t))return 84;
   if(/tcmb/.test(t)&&/zorunlu karsilik/.test(t)&&/uzatti|indirdi|artirdi/.test(t))return 85;
   if(/(fed|tcmb|ecb|boe|merkez bankasi).*(faiz.*(indirdi|artirdi|sabit tuttu)|zorunlu karsilik.*(artirdi|indirdi|uzatti))/.test(t))return 85;
@@ -1867,11 +1907,15 @@ function selectNews(x){
   if(level>=2&&/aciklandi|yururluge girdi|onaylandi|beklentiyi asti|beklentinin altinda|karar aldi|yaptirim uyguladi|net giris|net cikis|saldiriya ugradi/.test(t))return 60;
   return 0
 }
+function newsClock(p){
+  // Preserve 95 minutes between news and 20 minutes after other posts.
+  return Math.max(Number(p.getProperty('RESERVED')||0),Number(p.getProperty('LAST_SENT')||0)-75*MIN)
+}
 function policy(now,score,state,last){
   const c=clock(now);
   if(!c.open)return false;
   if(score===100)return true;
-  if(!score||now-last<95*MIN||[600,1230].some(m=>c.m<=m&&m-c.m<95))return false;
+  if(!score||now-last<95*MIN||[600,1230].some(m=>c.m<=m&&m-c.m<20))return false;
   const counts=state.day===c.day?state:{total:0,other:0};
   return counts.total<6&&(score===90||counts.other<3)
 }
@@ -1879,7 +1923,7 @@ function recordNews(a,now,p,marks){
   const score=selectNews({title:a.topic,text:a.scanText||''});
   const day=clock(now).day,prev=read('NEWS_COUNT',{});
   const state=prev.day===day?prev:{day,total:0,other:0};
-  if(!policy(now,score,state,Math.max(Number(p.getProperty('LAST_SENT')||0),Number(p.getProperty('RESERVED')||0))))return false;
+  if(!policy(now,score,state,newsClock(p)))return false;
   if(score!==100){
     state.total++;if(score!==90)state.other++;
     marks.NEWS_COUNT=JSON.stringify(state)
@@ -1897,6 +1941,11 @@ function recordNews(a,now,p,marks){
     marks[key]=String(now)
   }
   marks.RESERVED=String(now);return true
+}
+function YayinDurumu(){
+  const p=props(),card=read('LAST_CARD',{}),last=read('BACKUP',{}),now=Date.now();
+  const stamp=n=>Number(n)?clock(Number(n)).day+' '+clock(Number(n)).text:'';
+  console.log(JSON.stringify({aktif:p.getProperty('ACTIVE'),tsi:stamp(now),acik:clock(now).open,sonTur:stamp(last.time),kaynak:last.ok,baslik:last.items,sonHaber:stamp(p.getProperty('RESERVED')),sonYayin:stamp(card.when),hedef:(card.sent||[]).length,sonAcikTur:read('SCAN_OPEN_REPORT',{})}))
 }
 function AkisKontrol(){
   const p=props(),c=clock(Date.now()),r=read('NEWS_COUNT',{}),card=read('LAST_CARD',{});

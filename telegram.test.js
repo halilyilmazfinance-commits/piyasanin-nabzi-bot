@@ -182,7 +182,21 @@ assert(Buffer.from(renderLive(asels,{}).getBytes()).length>40000);
 const wrong=fixtures('ASELSAN yeni sözleşme imzaladı');
 wrong[1].title='THY yeni sözleşme imzaladı';
 assert(!env.verified(wrong[0],wrong));
-assert(!env.policy(time('09:15'),90,{},0));
+for(const t of ['09:15','19:00','21:00'])assert(env.policy(time(t),90,{},0));
+for(const t of ['09:45','20:15'])assert(!env.policy(time(t),90,{},0));
+const standby=env.newsClock({getProperty:k=>k==='LAST_SENT'?time('10:00'):time('09:10')});
+assert(!env.policy(time('10:30'),90,{},standby));
+assert(env.policy(time('10:45'),90,{},standby));
+const closePair=fixtures('Borsa İstanbul günü yükselişle tamamladı');
+closePair[1].title='BIST 100 endeksi günü yüzde 1,2 yükselişle kapattı';
+assert.equal(env.selectNews(closePair[0]),83);
+assert(env.publicReady(env.article(closePair[0],2,true,closePair,now+60*60000)));
+assert(!env.verified(closePair[1],closePair));
+assert(!env.verified(closePair[0],closePair.slice(0,1)));
+assert(!env.evidence(closePair[0],closePair,now+91*60000));
+for(const text of ['BIST 100 güne yükselişle başladı','BIST 100 günü düşüşle kapattı','Nasdaq günü yükselişle kapattı']){
+  assert(!env.verified(closePair[0],[closePair[0],{...closePair[1],title:text}]));
+}
 assert(env.deliver(asels));
 assert(!env.policy(now+94*60000,90,env.read('NEWS_COUNT',{}),now));
 now+=120*60000;
