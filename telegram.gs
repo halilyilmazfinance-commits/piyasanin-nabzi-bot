@@ -1029,6 +1029,11 @@ function deliver(a,quotes={}){
     if(!clock(Date.now()).open)return false;
     if(a.keys.some(key=>p.getProperty(key))||p.getProperty('ACTIVE')!=='yes')return false;
     if(a.keys[0][0]==='n'&&!recordNews(a,Date.now(),p,marks))return false;
+    if(a.poll){
+      if(clock(Date.now()).day!==a.voteDay||![0,1,2].includes(a.voteSlot)||a.keys[0]!=='svote'+a.voteDay+'-'+a.voteSlot||
+        now-Number(p.getProperty('VOTE_LAST')||0)<15*MIN||p.getProperty(a.voteSlot?'POLL_'+a.voteSlot:'POLL'))return false;
+      marks.VOTE_LAST=String(now)
+    }
     p.setProperties(marks);
   }finally{guard.releaseLock()}
   if(!clock(Date.now()).open)return false;
@@ -1051,7 +1056,7 @@ function deliver(a,quotes={}){
   if(!a.poll)save('LAST_CARD',{id:primary?primary.message_id:null,sent,when:now,title:a.title,url:a.link,rows:a.rows});
   if(a.digest)return true;
   if(a.keys[0][0]==='n')try{rememberNews(now,a)}catch(_){console.warn('Gün özeti kaydedilemedi')}
-  if(a.poll)save('POLL',[now,sent,a.poll]);
+  if(a.poll)save(a.voteSlot?'POLL_'+a.voteSlot:'POLL',[now,sent,a.poll]);
   const w=read('WATCH',[]);
   for(const [ticker,d] of a.rows){
     const name=proxy[ticker]||ticker;
@@ -1234,8 +1239,71 @@ function editionCheck(slot){
   if(a&&a.agenda)console.log(JSON.stringify(a.agenda.map(e=>[e.time,e.region,e.level,e.name])));
   console.log(JSON.stringify({bulten:schedule[slot],urun:BULLETIN_KEYS.map(k=>[k,q[k]?Math.floor((now-q[k].t)/MIN):null]),sayi:Object.keys(q).length,metin:a&&message(a).length,hazir:!!a&&publicReady(a),png:a&&renderBulletin(a,q).getBytes().length,aktif:props().getProperty('ACTIVE')}))
 }
+// One daily question and two independent slots for confirmed major releases.
+function pollSubject(e){
+  if(eventLevel(e)!==3)return null;
+  const n=fold(e.name),region=AREAS[e.countryCode];
+  if(!region)return null;
+  const found=[
+    [/interest rate decision|deposit facility rate|bank rate|policy rate/,'faiz kararı'],
+    [/non ?farm payrolls/,'tarım dışı istihdam verisi'],
+    [/\bcpi\b|\bhicp\b|consumer price index|inflation rate/,'enflasyon verisi'],
+    [/pce price index/,'PCE enflasyonu'],
+    [/\bgdp\b/,'büyüme verisi'],
+    [/unemployment rate/,'işsizlik oranı'],
+    [/crude oil (inventories|stocks)/,'ham petrol stok verisi']
+  ].find(([r])=>r.test(n));
+  if(!found)return null;
+  const product=/crude oil/.test(n)?'WTI petrol':({US:/payroll|cpi|inflation|pce|consumer price/.test(n)?'ons altın (XAUUSD)':'dolar endeksi (DXY)',TR:/rate decision|policy rate/.test(n)?'BIST 100':'USD/TRY',EU:'EUR/USD',DE:'DAX 40',GB:'GBP/USD'})[e.countryCode];
+  return region+' '+found[1]+' açıklandı. Sizce '+product+' önümüzdeki bir saatte nasıl hareket eder?'
+}
+function queueVote(batch,now){
+  const question=batch.filter(e=>eligible(e,now)&&clock(Date.parse(e.time)).day===clock(now).day).map(pollSubject).find(Boolean);
+  if(!question)return;
+  const stamp=Math.floor(Date.parse(batch[0].time)/MIN);
+  save('VOTE_'+stamp,{question,at:now})
+}
+function votePlan(now,events,seen){
+  const c=clock(now),day=c.day;
+  if(!c.open||now-Number(seen.VOTE_LAST||0)<15*MIN)return null;
+  const options=['📈 Yükselir','📉 Düşer','↔️ Yatay kalır'];
+  const card=(slot,title,choices=options)=>({...simple('vote'+day+'-'+slot,title,'Piyasa beklentisi','Piyasanın Nabzı'),poll:choices,voteSlot:slot,voteDay:day});
+  for(const key of Object.keys(seen).filter(k=>/^VOTE_\d+$/.test(k)).sort()){
+    const v=JSON.parse(seen[key]),age=now-v.at;
+    if(age>30*MIN||clock(v.at).day!==day){props().deleteProperty(key);continue}
+    if(seen['z'+key])continue;
+    if(age<3*MIN||now-Number(seen.LAST_SENT||0)<3*MIN)return null;
+    const slot=[1,2].find(i=>!seen['svote'+day+'-'+i]);
+    if(!slot)break;
+    const a=card(slot,v.question);a.keys.push('z'+key);return a
+  }
+  const d=Math.floor(Date.parse(day+'T00:00:00Z')/86400000);
+  if(seen['svote'+day+'-0']||c.m<660+(d*37)%180||c.m>1140||now-Number(seen.LAST_SENT||0)<20*MIN||
+    now-Number(seen.VOTE_LAST||0)<60*MIN||events.some(e=>pollSubject(e)&&Math.abs(Date.parse(e.time)-now)<30*MIN))return null;
+  const topics=[
+    ['Sizce Fed bir sonraki toplantısında faizi nasıl değiştirir?',['Artırır','Sabit tutar','İndirir']],
+    ['Önümüzdeki 24 saatte Bitcoin’de hangi yönü bekliyorsunuz?'],
+    ['Sizce bu haftayı hangi yatırım aracı daha güçlü tamamlar?',['BIST 100','Ons altın','Bitcoin','Nasdaq','Gümüş']],
+    ['Sizce ons altın bugünü nasıl kapatır?'],
+    ['Sizce TCMB bir sonraki toplantıda ne yapar?',['Faizi artırır','Faizi sabit tutar','Faizi indirir']],
+    ['Sizce BIST 100 bir sonraki işlem gününü nasıl kapatır?'],
+    ['WTI petrolde bir sonraki işlem günü için yön beklentiniz nedir?'],
+    ['Sizce bir sonraki ABD enflasyon verisi beklentiye göre nasıl gelir?',['Üzerinde','Beklentiye paralel','Altında']],
+    ['Nasdaq için bir sonraki seans beklentiniz nedir?']
+  ];
+  const weekend=[0,6].includes(new Date(day+'T00:00:00Z').getUTCDay());
+  return card(0,...topics[weekend?(d%2?1:0):d%topics.length])
+}
 function pollReview(now){
-  const poll=read('POLL',null);if(!poll||now-poll[0]<6*3600000)return;
+  for(const key of ['POLL','POLL_1','POLL_2'])reviewVote(now,key)
+}
+function AnketKontrol(){
+  const now=Date.now(),c=clock(now),p=props(),seen=p.getProperties();
+  const sample={countryCode:'US',name:'CPI',importance:'high'};
+  console.log(JSON.stringify({aktif:seen.ACTIVE,saat:c.text,bugun:[0,1,2].filter(i=>seen['svote'+c.day+'-'+i]).length,ornek:pollSubject(sample),ikiYildiz:!!pollSubject({...sample,importance:'medium'}),sira:votePlan(now,[],seen)?.title||'bekle'}))
+}
+function reviewVote(now,key){
+  const poll=read(key,null);if(!poll||now-poll[0]<(key==='POLL'?6:1)*3600000)return;
   const pending=Array.isArray(poll[1])?poll[1]:[{id:target(),message_id:poll[1]}],failed=[];
   for(const item of pending){
     try{
@@ -1244,8 +1312,8 @@ function pollReview(now){
       save('VOTES',v)
     }catch(_){failed.push(item)}
   }
-  if(failed.length){save('POLL',[poll[0],failed,poll[2]]);alertAdmin('Anket sonucu alınamadı.')}
-  else props().deleteProperty('POLL')
+  if(failed.length){save(key,[poll[0],failed,poll[2]]);alertAdmin('Anket sonucu alınamadı.')}
+  else props().deleteProperty(key)
 }
 function Yayin(){
   const p=props();if(p.getProperty('ACTIVE')!=='yes')return;
@@ -1281,7 +1349,7 @@ function Yayin(){
       const batch=es.slice();
       while(batch.length){
         const a=pack(batch);
-        if(publicReady(a)){deliver(a,q);break}
+        if(publicReady(a)){if(deliver(a,q))queueVote(batch,Date.now());break}
         batch.pop()
       }
     }
@@ -1290,6 +1358,7 @@ function Yayin(){
 
       pollReview(now)
     }
+    if(c.open){const vote=votePlan(Date.now(),events,p.getProperties());if(vote)deliver(vote)}
     if(!scan)return;
     const before=Date.now(),all=scanWithBackup(now);
     const windowed=scanPool(now,all,true);

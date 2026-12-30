@@ -393,3 +393,39 @@ for(const id of ['','-1','-2','-3']){
 }
 assert.equal(calls3,4);
 console.log('İki grup ve kanal, izin, kimlik kilidi, kısmi hata ve tekrar koruması geçti.');
+
+env.deliver=realDeliver;
+for(const k of Object.keys(cache))if(/^VOTE_|^svote|^POLL/.test(k))delete cache[k];
+now=time('11:00');
+const pollSeen={};
+const later=time('14:01');
+const dailyVote=env.votePlan(later,[],pollSeen);
+assert.equal(dailyVote.voteSlot,0);
+assert(env.publicReady(dailyVote));
+assert(!env.votePlan(time('22:01'),[],{}));
+for(const data of [{...e,importance:'medium'},{...e,actual:null},{...e,name:'New Home Sales'}]){
+  env.queueVote([data],time('14:30'));assert(!Object.keys(cache).some(k=>/^VOTE_\d/.test(k)))
+}
+assert.match(env.pollSubject({...e,countryCode:'TR',name:'Interest Rate Decision'}),/BIST 100/);
+assert.match(env.pollSubject({...e,name:'Crude Oil Inventories'}),/WTI/);
+env.UrlFetchApp.fetchAll=req=>req.map(r=>{
+  assert(r.url.endsWith('/sendPoll'));
+  const q=JSON.parse(r.payload);assert(q.is_anonymous&&q.options.length>=2);
+  return {getContentText:()=>JSON.stringify({ok:true,result:{chat:{id:+q.chat_id},message_id:987,poll:{}}})}
+});
+now=later;delete cache.LAST_SENT;
+assert(realDeliver(dailyVote));assert(!realDeliver(dailyVote));
+for(let i=0;i<3;i++){
+  now=time('14:30')+i*30*60000;
+  const datum={...e,time:new Date(now).toISOString()};
+  env.queueVote([datum],now);env.queueVote([datum],now);
+  assert(!env.votePlan(now,[],cache));
+  now+=4*60000;
+  const vote=env.votePlan(now,[],cache);
+  if(i===2){assert(!vote);break}
+  assert.match(vote.title,/XAUUSD/);assert(realDeliver(vote));assert(!realDeliver(vote))
+}
+assert(cache.POLL&&cache.POLL_1&&cache.POLL_2);
+env.tg=()=>({options:[]});env.pollReview(time('21:30'));
+assert(!cache.POLL&&!cache.POLL_1&&!cache.POLL_2);
+console.log('Günlük anket, iki veri anketi, tekrar, sonuç, üç hedef ve kapanış geçti.');
